@@ -1,0 +1,184 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&family=JetBrains+Mono:wght@400&display=swap');
+
+body { font-family: 'Inter', sans-serif; }
+
+/* Scrollbar hiding */
+.scrollbar-hide::-webkit-scrollbar { display: none; }
+.scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+
+@keyframes fadeIn {
+    from { opacity: 0; transform: translateY(20px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+.animate-fade-in { animation: fadeIn 0.4s cubic-bezier(0.4, 0, 0.2, 1) forwards; }
+
+/* Cyber Card Style */
+.cyber-card-vertical {
+    position: relative;
+    background: rgba(255, 255, 255, 0.85);
+    backdrop-filter: blur(16px);
+    border: 1px solid rgba(255, 255, 255, 0.6);
+    /* Double Cut: Top-Left & Bottom-Right */
+    clip-path: polygon(
+        60px 0, 100% 0, 
+        100% calc(100% - 40px), calc(100% - 40px) 100%, 
+        0 100%, 0 60px
+    );
+    transition: all 0.3s ease;
+    overflow: hidden;
+}
+.cyber-card-vertical:hover {
+    transform: scale(1.01) translateX(5px);
+    box-shadow: -10px 10px 30px rgba(0,0,0,0.15);
+    z-index: 10;
+    background: rgba(255, 255, 255, 0.95);
+}
+
+.progress-fill {
+    position: absolute; top: 0; left: 0; bottom: 0; z-index: -1;
+    transition: width 1s ease-in-out; opacity: 0.2; 
+}
+
+.glass-panel {
+    background: rgba(255, 255, 255, 0.75);
+    backdrop-filter: blur(20px);
+    border: 1px solid rgba(255, 255, 255, 0.6);
+    box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.05);
+}
+
+/* Interactive Charts Container */
+.charts-scene {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 350px;
+    position: relative;
+    margin-top: 20px;
+}
+
+.chart-wrapper {
+    transition: all 0.5s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+    background: rgba(255,255,255,0.85);
+    border-radius: 50%;
+    padding: 10px;
+    border: 1px solid rgba(255,255,255,0.8);
+    box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+    backdrop-filter: blur(10px);
+    cursor: pointer;
+    position: relative;
+}
+
+/* Fixed Layout - Scaled Down to prevent overlap */
+.chart-wrapper.year-2024 { z-index: 5; transform: scale(0.7) translateX(80px); opacity: 0.8; }
+.chart-wrapper.year-2025 { z-index: 5; transform: scale(0.7) translateX(-80px); opacity: 0.8; }
+/* Reduced scale for 2026 to fix overlap */
+.chart-wrapper.year-2026 { 
+    z-index: 10; 
+    transform: scale(1.05); 
+    box-shadow: 0 20px 50px rgba(79, 70, 229, 0.25); 
+    border-color: #6366f1; 
+    background: #fff;
+}
+
+/* Hover Interaction */
+.chart-wrapper:hover {
+    z-index: 20 !important;
+    transform: scale(1.2) !important; 
+    background: #fff !important;
+    box-shadow: 0 25px 60px rgba(0,0,0,0.2) !important;
+}
+
+/* Inputs */
+.edit-input {
+    background: rgba(255, 255, 255, 0.9); border: 1px solid #cbd5e1;
+    padding: 10px; border-radius: 8px; width: 100%;
+    outline: none; transition: all 0.2s; font-size: 0.9rem;
+}
+.edit-input:focus { border-color: #6366f1; box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.1); }
+
+/* Custom Checkbox */
+.custom-checkbox {
+    appearance: none; background-color: rgba(255,255,255,0.8); margin: 0;
+    color: currentColor; width: 1.25em; height: 1.25em;
+    border: 2px solid currentColor; border-radius: 0.2em;
+    display: grid; place-content: center; cursor: pointer; transition: all 0.2s;
+}
+.custom-checkbox::before {
+    content: ""; width: 0.65em; height: 0.65em; transform: scale(0);
+    transition: 120ms transform ease-in-out; box-shadow: inset 1em 1em currentColor;
+    transform-origin: center; clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+}
+.custom-checkbox:checked::before { transform: scale(1); }
+
+/* Habit Grid */
+.habit-grid { display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; margin-top: 8px; }
+.habit-cell { aspect-ratio: 1; border-radius: 3px; transition: all 0.2s; opacity: 0.8; }
+.habit-cell.done { background-color: #10b981; } 
+.habit-cell.missed { background-color: #ef4444; } 
+.habit-cell.empty { background-color: #cbd5e1; }
+.habit-cell.clickable:hover { transform: scale(1.3); cursor: pointer; z-index: 10; border: 1px solid #475569; }
+
+/* Dream Board 3x3 */
+.dream-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5rem; }
+.dream-item { border-radius: 1.5rem; overflow: hidden; position: relative; aspect-ratio: 1/1; transition: transform 0.3s; cursor: pointer; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+.dream-item:hover { transform: scale(1.03); z-index: 10; box-shadow: 0 10px 20px rgba(0,0,0,0.2); }
+
+/* Chat */
+.ai-message { background: white; color: #1e293b; border-radius: 16px; border-bottom-left-radius: 4px; padding: 12px 16px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); margin-bottom: 12px; max-width: 85%; }
+.user-message { background: #4f46e5; color: white; border-radius: 16px; border-bottom-right-radius: 4px; padding: 12px 16px; margin-bottom: 12px; max-width: 85%; margin-left: auto; }
+.typing-indicator span { display: inline-block; width: 6px; height: 6px; background-color: #94a3b8; border-radius: 50%; animation: typing 1.4s infinite ease-in-out both; margin: 0 2px; }
+.typing-indicator span:nth-child(1) { animation-delay: -0.32s; }
+.typing-indicator span:nth-child(2) { animation-delay: -0.16s; }
+@keyframes typing { 0%, 80%, 100% { transform: scale(0); } 40% { transform: scale(1); } }
+
+/* Rich Editor for Path */
+.rich-editor {
+    min-height: 300px;
+    padding: 1rem;
+    background: white;
+    border-radius: 1rem;
+    outline: none;
+    line-height: 1.6;
+}
+
+.rich-editor img {
+    max-width: 100%;
+    border-radius: 0.75rem;
+    margin: 1rem 0;
+}
+
+/* Custom Check Button for Habits (Missing from original CSS but used in HTML/JS) */
+.check-btn {
+    width: 3rem;
+    height: 3rem;
+    border-radius: 1rem;
+    background: rgba(255, 255, 255, 0.5);
+    border: 2px solid #e2e8f0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    color: #cbd5e1;
+    transition: all 0.3s;
+}
+
+.check-btn.checked {
+    background: #4f46e5;
+    border-color: #4f46e5;
+    color: white;
+    box-shadow: 0 10px 15px -3px rgba(79, 70, 229, 0.4);
+}
+
+.custom-scroll::-webkit-scrollbar {
+    width: 6px;
+}
+.custom-scroll::-webkit-scrollbar-track {
+    background: transparent;
+}
+.custom-scroll::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.3);
+    border-radius: 10px;
+}
+.custom-scroll::-webkit-scrollbar-thumb:hover {
+    background: rgba(255, 255, 255, 0.5);
+}

@@ -1,0 +1,30 @@
+.img-replace {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 3;
+}
+
+.img-replace__btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid rgba(0, 229, 255, 0.45);
+  background: rgba(1, 11, 20, 0.72);
+  color: var(--cyan);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+}
+
+.img-replace__btn:hover {
+  box-shadow: 0 0 12px rgba(0, 229, 255, 0.35);
+}
+
+/* Mobile web: no photo upload chrome on images */
+@media (max-width: 900px) {
+  .img-replace {
+    display: none !important;
+  }
+}

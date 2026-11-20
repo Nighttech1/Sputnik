@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Cortana — персональный AI-коуч Sputnik Life OS" />
+  <title>Cortana — Command Deck</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;1,9..40,400&family=Syne:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main">К содержимому</a>
+
+  <header class="site-header" data-animate="fade">
+    <div class="site-header__inner">
+      <a class="logo" href="#hero" aria-label="Cortana home">
+        <span class="logo__mark" aria-hidden="true"></span>
+        <span class="logo__text">Cortana</span>
+      </a>
+      <nav class="site-nav" aria-label="Основная навигация">
+        <a href="#capabilities">Возможности</a>
+        <a href="#status">Статус</a>
+        <a href="#connect">Подключение</a>
+      </nav>
+      <button type="button" class="nav-toggle" id="navToggle" aria-expanded="false" aria-controls="mobileNav">
+        <span class="nav-toggle__bar"></span>
+        <span class="sr-only">Меню</span>
+      </button>
+    </div>
+    <div class="mobile-nav" id="mobileNav" hidden>
+      <a href="#capabilities">Возможности</a>
+      <a href="#status">Статус</a>
+      <a href="#connect">Подключение</a>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" id="hero">
+      <div class="hero__grid">
+        <div class="hero__copy" data-animate="reveal">
+          <p class="eyebrow">Sputnik Life OS · Wave 5</p>
+          <h1>Персональный коуч<br />в командном отсеке</h1>
+          <p class="lead">
+            Cortana слышит голос и текст, предлагает изменения в привычках и календаре —
+            и <strong>ничего не применяет</strong> без вашего подтверждения.
+          </p>
+          <div class="hero__actions">
+            <a class="btn btn--primary" id="btnTelegram" href="https://t.me/" target="_blank" rel="noopener noreferrer">
+              Открыть Telegram
+            </a>
+            <button type="button" class="btn btn--ghost" id="btnStatus">
+              Проверить статус
+            </button>
+          </div>
+        </div>
+
+        <div class="hero__visual" data-animate="reveal">
+          <div class="avatar-frame" id="avatarFrame">
+            <div class="avatar-frame__ring" aria-hidden="true"></div>
+            <img
+              src="/assets/cortana-avatar.jfif"
+              alt="Cortana — AI-ассистент в командном отсеке корабля"
+              width="480"
+              height="480"
+              class="avatar-frame__img"
+            />
+          </div>
+          <div class="hero__hud" aria-hidden="true">
+            <span class="hud-line hud-line--1"></span>
+            <span class="hud-line hud-line--2"></span>
+            <span class="hud-dot"></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section capabilities" id="capabilities">
+      <div class="section__head" data-animate="reveal">
+        <p class="eyebrow">Возможности</p>
+        <h2>Всё под контролем экипажа</h2>
+      </div>
+      <div class="cap-grid">
+        <article class="command-panel" data-animate="reveal">
+          <span class="command-panel__index">01</span>
+          <h3>HITL — человек в контуре</h3>
+          <p>Каждое изменение привычки или цели проходит через proposal. Approve или reject — только вы.</p>
+        </article>
+        <article class="command-panel" data-animate="reveal">
+          <span class="command-panel__index">02</span>
+          <h3>Google Calendar</h3>
+          <p>Перенос встреч и создание событий после OAuth. Без approve — календарь не трогаем.</p>
+        </article>
+        <article class="command-panel" data-animate="reveal">
+          <span class="command-panel__index">03</span>
+          <h3>Голос и бриф</h3>
+          <p>Whisper STT для голосовых в Telegram. Команда <code>/brief</code> — сводка дня из SQLite и GCal.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="section status-deck" id="status">
+      <div class="section__head" data-animate="reveal">
+        <p class="eyebrow">Статус систем</p>
+        <h2>Командный мостик</h2>
+      </div>
+      <div class="status-grid" data-animate="reveal">
+        <div class="status-card" id="statusApi">
+          <div class="status-card__top">
+            <span class="status-pill" data-state="loading"><span class="status-pill__dot"></span>API</span>
+          </div>
+          <p class="status-card__value" id="statusApiValue">—</p>
+          <p class="status-card__hint">Node backend · SQLite</p>
+        </div>
+        <div class="status-card" id="statusGcal">
+          <div class="status-card__top">
+            <span class="status-pill" data-state="loading"><span class="status-pill__dot"></span>GCal</span>
+          </div>
+          <p class="status-card__value" id="statusGcalValue">—</p>
+          <p class="status-card__hint" id="statusGcalHint">OAuth / mock</p>
+        </div>
+        <div class="status-card" id="statusHitl">
+          <div class="status-card__top">
+            <span class="status-pill" data-state="ok"><span class="status-pill__dot"></span>HITL</span>
+          </div>
+          <p class="status-card__value">propose → approve</p>
+          <p class="status-card__hint">LangGraph + SQLite audit</p>
+        </div>
+      </div>
+      <p class="status-footnote" id="statusFootnote" data-animate="reveal">Нажмите «Проверить статус» для обновления.</p>
+    </section>
+
+    <section class="section connect" id="connect">
+      <div class="connect__inner" data-animate="reveal">
+        <h2>Готовы к старту?</h2>
+        <p>Откройте бота в Telegram, отправьте <code>/start</code> и первое сообщение — Cortana ответит и предложит план.</p>
+        <div class="connect__actions">
+          <a class="btn btn--primary" id="btnTelegram2" href="https://t.me/" target="_blank" rel="noopener noreferrer">Запустить Cortana</a>
+          <button type="button" class="btn btn--ghost" id="btnScrollTop">Наверх</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>Sputnik Life OS · Cortana Wave 5 · SQLite only</p>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/lenis@1.1.18/dist/lenis.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

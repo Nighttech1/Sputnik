@@ -1,0 +1,81 @@
+.weeks-pill {
+  position: fixed;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 15px 21px;
+  border-radius: 999px;
+  background: #0d0c0b;
+  border: 1px solid #2b2721;
+  color: #fff;
+  font-family: var(--font-century);
+  font-size: 17px;
+  letter-spacing: 0.04em;
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+  max-width: min(92vw, 540px);
+}
+
+.weeks-pill.is-dragging {
+  cursor: grabbing;
+  touch-action: none;
+}
+
+.weeks-pill__select {
+  appearance: none;
+  border: 1px solid rgba(255, 90, 106, 0.45);
+  border-radius: 999px;
+  background: rgba(255, 90, 106, 0.1);
+  color: #ff5a6a;
+  font-family: var(--font-century);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  padding: 2px 28px 2px 12px;
+  cursor: pointer;
+  line-height: 1.2;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%23ff5a6a' d='M1 1l5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+}
+
+.weeks-pill__select:focus {
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(255, 90, 106, 0.35);
+}
+
+.weeks-pill__select option {
+  color: #111;
+  background: #fff;
+}
+
+.weeks-pill__digits {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+}
+
+.weeks-pill__digit {
+  display: inline-block;
+  height: 1.2em;
+  overflow: hidden;
+  line-height: 1.2em;
+  min-width: 0.62em;
+  text-align: center;
+  color: #ff5a6a;
+  font-weight: 700;
+}
+
+.weeks-pill__digit-col {
+  display: flex;
+  flex-direction: column;
+}
+
+.weeks-pill__digit-col > span {
+  height: 1.2em;
+  line-height: 1.2em;
+}
+

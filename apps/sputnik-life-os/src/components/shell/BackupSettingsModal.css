@@ -1,0 +1,132 @@
+.bak-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
+}
+
+.bak-modal__scrim {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.bak-modal__panel {
+  position: relative;
+  width: min(420px, 100%);
+  background: #061018;
+  border: 1px solid var(--cyan-dim, #0a4a55);
+  border-radius: 12px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
+  color: #e8f7fa;
+}
+
+.bak-modal__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-bottom: 1px solid rgba(0, 229, 255, 0.18);
+}
+
+.bak-modal__head h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  letter-spacing: 0.04em;
+}
+
+.bak-modal__x {
+  width: 40px;
+  height: 40px;
+  border: 1px solid rgba(0, 229, 255, 0.25);
+  border-radius: 8px;
+  background: transparent;
+  color: #9fe9f2;
+  font-size: 1.4rem;
+  line-height: 1;
+}
+
+.bak-modal__body {
+  padding: 16px;
+  display: grid;
+  gap: 10px;
+}
+
+.bak-modal__section-title {
+  margin: 0;
+  font-size: 0.95rem;
+  color: #9fe9f2;
+}
+
+.bak-modal__hint {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  color: rgba(232, 247, 250, 0.72);
+}
+
+.bak-modal__label {
+  font-size: 0.8rem;
+  color: rgba(232, 247, 250, 0.85);
+}
+
+.bak-modal__select {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(0, 229, 255, 0.3);
+  background: #031018;
+  color: #e8f7fa;
+  font-size: 0.95rem;
+}
+
+.bak-modal__muted {
+  margin: 0;
+  font-size: 0.8rem;
+  color: rgba(232, 247, 250, 0.55);
+}
+
+.bak-modal__err {
+  margin: 0;
+  color: #ff8f8f;
+  font-size: 0.85rem;
+}
+
+.bak-modal__ok {
+  margin: 0;
+  color: #7dffb3;
+  font-size: 0.85rem;
+}
+
+.bak-modal__foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 16px 16px;
+  border-top: 1px solid rgba(0, 229, 255, 0.12);
+}
+
+.bak-modal__btn {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(0, 229, 255, 0.28);
+  background: transparent;
+  color: #c9eef3;
+}
+
+.bak-modal__btn--primary {
+  background: rgba(0, 229, 255, 0.14);
+  border-color: rgba(0, 229, 255, 0.45);
+  color: #e8ffff;
+}
+
+.bak-modal__btn:disabled {
+  opacity: 0.55;
+}

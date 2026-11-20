@@ -1,0 +1,10 @@
+.card-3d {
+  transform-style: preserve-3d;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.card-3d__inner {
+  transform-style: preserve-3d;
+  height: 100%;
+}

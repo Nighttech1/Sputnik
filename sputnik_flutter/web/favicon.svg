@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <style>
+      .orbit { fill: none; stroke: #22d3ee; stroke-width: 2.5; }
+      .satellite { fill: #22d3ee; }
+    </style>
+  </defs>
+  <!-- Orbit circle (no fill, transparent background) -->
+  <circle class="orbit" cx="32" cy="32" r="22"/>
+  <!-- Satellite dot on the orbit -->
+  <circle class="satellite" cx="54" cy="32" r="4"/>
+</svg>

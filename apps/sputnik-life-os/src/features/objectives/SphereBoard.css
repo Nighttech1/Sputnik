@@ -1,0 +1,412 @@
+.sphere-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(1, 11, 20, 0.72);
+  backdrop-filter: blur(6px);
+}
+
+.sphere-window {
+  width: min(1440px, 96vw);
+  height: min(94vh, 920px);
+  display: flex;
+  flex-direction: column;
+  background: rgba(10, 22, 34, 0.97);
+  border: 1.4px solid rgba(0, 229, 255, 0.55);
+  border-radius: var(--radius);
+  box-shadow: 0 0 40px rgba(0, 229, 255, 0.15);
+  overflow: hidden;
+  position: relative;
+}
+
+.sphere-window__top {
+  flex-shrink: 0;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas:
+    'identity corner'
+    'switchers switchers'
+    'yearly yearly';
+  align-items: center;
+  gap: 10px 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid rgba(0, 229, 255, 0.25);
+  background: rgba(1, 11, 20, 0.9);
+}
+
+.sphere-window__identity {
+  grid-area: identity;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-width: 0;
+}
+
+.sphere-window__corner-actions {
+  grid-area: corner;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-self: end;
+}
+
+.sphere-window__switchers {
+  grid-area: switchers;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+  margin-left: 0;
+}
+
+.sphere-window__yearly-field {
+  grid-area: yearly;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.sphere-window__yearly-field .sphere-window__ctx-input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+}
+
+.sphere-window__yearly-cycle {
+  display: none;
+  flex-shrink: 0;
+  gap: 4px;
+}
+
+.mobile-only {
+  display: none !important;
+}
+
+.desktop-only {
+  display: contents;
+}
+
+.sphere-window__sat {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  color: var(--cyan);
+  display: grid;
+  place-items: center;
+  filter: drop-shadow(0 0 8px rgba(0, 229, 255, 0.4));
+}
+
+.sphere-window__sat svg {
+  width: 22px;
+  height: 22px;
+  display: block;
+}
+
+.sphere-window__name {
+  font-family: var(--font-display);
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.sphere-window__ctx {
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  color: var(--cyan);
+  margin-top: 2px;
+}
+
+.sphere-window__close {
+  width: 36px;
+  height: 36px;
+  font-size: 22px;
+  color: var(--muted);
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+}
+
+.sphere-window__close:hover {
+  color: var(--text);
+  border-color: var(--cyan-dim);
+}
+
+.sphere-window__scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.sphere-window__scroll-inner {
+  padding: 14px 14px 28px;
+}
+
+.sphere-window__board {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 280px);
+  gap: 14px;
+  align-items: start;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.sphere-window__columns {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  padding-bottom: 8px;
+  position: relative;
+  z-index: 1;
+  isolation: isolate;
+  background: rgba(10, 22, 34, 0.97);
+  border-radius: 8px;
+}
+
+.sphere-window__columns-track {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 12px;
+  align-items: stretch;
+  width: max-content;
+  will-change: transform;
+}
+
+/* Nested monthly column scroller must keep its own vertical wheel/touch */
+.sphere-window__columns-track .goal-col {
+  align-self: stretch;
+  max-height: min(70vh, 640px);
+}
+
+.sphere-window__columns-track .goal-col__body {
+  /* data-lenis-prevent set in JSX — keep overflow for finger + wheel */
+  overscroll-behavior-y: contain;
+}
+
+.sphere-window__ctx-input {
+  display: block;
+  width: min(420px, 48vw);
+  margin-top: 4px;
+  font-family: var(--font-century);
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  color: var(--cyan);
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid rgba(0, 229, 255, 0.25);
+  padding: 2px 0 4px;
+}
+
+.sphere-window__ctx-input:focus {
+  outline: none;
+  border-bottom-color: var(--cyan);
+}
+
+.sphere-window__icon-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid rgba(0, 229, 255, 0.4);
+  background: rgba(0, 229, 255, 0.08);
+  color: var(--cyan);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.sphere-window__icon-btn.is-danger {
+  border-color: rgba(255, 90, 106, 0.45);
+  color: var(--danger);
+  background: rgba(255, 90, 106, 0.08);
+}
+
+.sphere-window__crud {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.sphere-window__crud button {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cyan);
+  border: 1px solid rgba(0, 229, 255, 0.35);
+  border-radius: 6px;
+  padding: 6px 10px;
+  background: rgba(0, 229, 255, 0.06);
+}
+
+.sphere-window__empty {
+  flex: 1;
+  margin: 24px 0;
+  color: var(--muted);
+  text-align: center;
+}
+
+.sphere-window__add {
+  flex: 0 0 72px;
+  min-height: 160px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  writing-mode: horizontal-tb;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  color: var(--cyan);
+  font-family: var(--font-display);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  background: rgba(0, 229, 255, 0.04);
+  transition: background 160ms ease, box-shadow 160ms ease;
+}
+
+.sphere-window__add span:first-child {
+  font-size: 28px;
+  line-height: 1;
+}
+
+.sphere-window__add:hover {
+  background: rgba(0, 229, 255, 0.1);
+  box-shadow: var(--glow);
+}
+
+.sphere-window__foot {
+  flex-shrink: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--cyan-dim);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.sphere-window__foot .ok {
+  color: var(--green);
+}
+
+@media (max-width: 980px) {
+  .sphere-window__board {
+    grid-template-columns: 1fr;
+  }
+  .stats-rail {
+    width: 100%;
+  }
+  .goal-col {
+    max-width: none;
+    width: min(320px, 92vw);
+    flex: 0 0 auto;
+    min-width: min(280px, 85vw);
+  }
+  .sphere-window__add {
+    /* NEVER width:100% inside max-content track — blows scroll to infinity */
+    flex: 0 0 auto;
+    width: min(168px, 42vw);
+    min-width: 140px;
+    max-width: 180px;
+    min-height: 160px;
+    flex-direction: column;
+    gap: 8px;
+    align-self: stretch;
+  }
+  .sphere-window__empty {
+    flex: 0 0 auto;
+    width: min(280px, 75vw);
+    margin: 24px 12px;
+  }
+}
+
+@media (max-width: 767px) {
+  .sphere-window {
+    height: min(94dvh, 920px);
+  }
+
+  .sphere-window__columns {
+    touch-action: pan-y;
+    cursor: grab;
+  }
+
+  .sphere-window__columns:active {
+    cursor: grabbing;
+  }
+
+  .sphere-window__top {
+    padding-top: max(10px, env(safe-area-inset-top, 0px));
+  }
+
+  .sphere-window__foot {
+    padding-bottom: max(10px, env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (max-width: 560px) {
+  .sphere-overlay {
+    padding: 0;
+  }
+  .sphere-window {
+    width: 100%;
+    width: 100dvw;
+    max-width: 100%;
+    height: 100%;
+    height: 100dvh;
+    border-radius: 0;
+    position: relative;
+  }
+  .sphere-window__top {
+    grid-template-columns: 1fr auto;
+    grid-template-areas:
+      'identity corner'
+      'switchers switchers'
+      'yearly yearly';
+    padding-top: max(10px, env(safe-area-inset-top, 0px));
+    padding-right: max(10px, env(safe-area-inset-right, 0px));
+  }
+  .sphere-window__switchers {
+    width: 100%;
+    display: grid;
+    grid-template-columns: minmax(118px, 0.38fr) minmax(0, 1fr);
+    gap: 8px;
+  }
+  .sphere-window__switchers .hud-switch:first-child .hud-switch__value {
+    max-width: none;
+    min-width: 3.25em;
+    letter-spacing: 0.06em;
+    overflow: visible;
+    text-overflow: clip;
+  }
+  .sphere-window__switchers .hud-switch:nth-child(2) .hud-switch__value {
+    max-width: none;
+    letter-spacing: 0.04em;
+  }
+  .desktop-only {
+    display: none !important;
+  }
+  .mobile-only {
+    display: flex !important;
+  }
+  .sphere-window__yearly-cycle {
+    display: flex;
+  }
+  .sphere-window__corner-actions .sphere-window__close,
+  .sphere-window__corner-actions .sphere-window__icon-btn {
+    width: 44px;
+    height: 44px;
+  }
+  .hud-switch__value {
+    max-width: none;
+  }
+  .goal-col {
+    width: min(300px, 85vw);
+  }
+}

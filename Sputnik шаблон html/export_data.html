@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Экспорт данных Sputnik</title>
+  <style>
+    body { font-family: 'JetBrains Mono', monospace; background: #050505; color: #22d3ee; padding: 20px; }
+    h1 { color: #4ade80; }
+    textarea { width: 100%; height: 200px; background: #0a0a0a; color: #22d3ee; border: 1px solid #22d3ee; padding: 10px; }
+    button { background: #22d3ee; color: #050505; border: none; padding: 10px 20px; cursor: pointer; font-weight: bold; margin: 5px; }
+    button:hover { background: #4ade80; }
+    .success { color: #4ade80; }
+    .error { color: #f87171; }
+    pre { background: #0a0a0a; padding: 15px; overflow-x: auto; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <h1>Экспорт данных Sputnik для миграции</h1>
+  <p>Открой эту страницу в той же папке/домене, что и index.html приложения.</p>
+
+  <h2>1. Экспорт из LocalStorage</h2>
+  <button onclick="exportFromStorage()">СКОПИРОВАТЬ ВСЕ ДАННЫЕ</button>
+  <p id="exportStatus"></p>
+
+  <h2>2. Или вставь JSON вручную</h2>
+  <textarea id="inputJson" placeholder='{"spheres":[],"habits":[],"dreams":[],"milestones":{},"settings":{}}'></textarea>
+  <br>
+  <button onclick="validateAndFormat()">ПРОВЕРИТЬ И ФОРМАТИРОВАТЬ</button>
+  <p id="validateStatus"></p>
+
+  <h2>3. Результат (формат для импорта в Flutter)</h2>
+  <pre id="output"></pre>
+
+  <script>
+    function exportFromStorage() {
+      try {
+        const data = {
+          spheres: JSON.parse(localStorage.getItem('sputnik_spheres_v2') || '[]'),
+          habits: JSON.parse(localStorage.getItem('sputnik_habits_v2') || '[]'),
+          dreams: JSON.parse(localStorage.getItem('sputnik_dreams_v2') || '[]'),
+          milestones: JSON.parse(localStorage.getItem('sputnik_milestones_v2') || '{}'),
+          settings: {
+            bgImage: localStorage.getItem('sputnik_bg_image'),
+            calendarId: localStorage.getItem('sputnik_calendar_id'),
+            bgBrightness: localStorage.getItem('sputnik_bg_brightness'),
+            cortana: JSON.parse(localStorage.getItem('cortana_settings') || '{}')
+          }
+        };
+        const json = JSON.stringify(data, null, 2);
+        navigator.clipboard.writeText(json).then(() => {
+          document.getElementById('exportStatus').innerHTML = '<span class="success">✓ Скопировано в буфер обмена! Вставь в Flutter при импорте.</span>';
+          document.getElementById('output').textContent = json;
+        }).catch(() => {
+          document.getElementById('exportStatus').innerHTML = '<span class="error">Не удалось скопировать. Результат ниже.</span>';
+          document.getElementById('output').textContent = json;
+        });
+      } catch (e) {
+        document.getElementById('exportStatus').innerHTML = '<span class="error">Ошибка: ' + e.message + '</span>';
+      }
+    }
+
+    function validateAndFormat() {
+      try {
+        const text = document.getElementById('inputJson').value.trim();
+        if (!text) {
+          document.getElementById('validateStatus').innerHTML = '<span class="error">Вставь JSON</span>';
+          return;
+        }
+        const data = JSON.parse(text);
+        const required = ['spheres', 'habits', 'dreams', 'milestones'];
+        for (const k of required) {
+          if (!(k in data)) data[k] = k === 'milestones' ? {} : [];
+        }
+        if (!('settings' in data)) data.settings = {};
+        document.getElementById('output').textContent = JSON.stringify(data, null, 2);
+        document.getElementById('validateStatus').innerHTML = '<span class="success">✓ JSON корректен</span>';
+      } catch (e) {
+        document.getElementById('validateStatus').innerHTML = '<span class="error">Ошибка: ' + e.message + '</span>';
+      }
+    }
+  </script>
+</body>
+</html>

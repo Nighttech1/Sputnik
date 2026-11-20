@@ -1,0 +1,184 @@
+.evo-tree {
+  margin-top: 18px;
+  padding: 14px;
+  border: 1px solid rgba(0, 229, 255, 0.28);
+  border-radius: var(--radius);
+  background: rgba(1, 11, 20, 0.55);
+}
+
+.evo-tree__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.evo-tree__scale {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cyan);
+  flex: 1;
+  min-width: 180px;
+}
+
+.evo-tree__scale input {
+  flex: 1;
+  accent-color: var(--cyan);
+}
+
+.evo-tree__year {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  border: 1px solid rgba(0, 229, 255, 0.25);
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.evo-tree__year span {
+  min-width: 44px;
+  text-align: center;
+  color: var(--cyan);
+  font-weight: 700;
+  font-size: 12px;
+}
+
+.evo-tree__year button {
+  color: var(--cyan);
+  width: 28px;
+  height: 28px;
+}
+
+.evo-tree__empty {
+  margin: 24px;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.38);
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.evo-tree__scroller {
+  overflow-x: auto;
+  overflow-y: hidden;
+  cursor: grab;
+  padding-bottom: 8px;
+}
+
+.evo-tree__scroller:active {
+  cursor: grabbing;
+}
+
+.evo-tree__label {
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--cyan);
+  letter-spacing: 0.08em;
+  margin-bottom: 8px;
+}
+
+.evo-year-block {
+  margin-bottom: 18px;
+}
+
+.evo-bar {
+  position: relative;
+  min-height: 120px;
+}
+
+.evo-bar__line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+}
+
+.evo-bar__track {
+  position: absolute;
+  inset: 0;
+  border-radius: 2px;
+  background: rgba(0, 229, 255, 0.2);
+}
+
+.evo-bar__fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 2px;
+  background: rgba(0, 229, 255, 0.9);
+}
+
+.evo-bar__row {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  z-index: 1;
+}
+
+.evo-bar__month,
+.evo-bar__yearly {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.evo-bar__circle-slot {
+  display: grid;
+  place-items: center;
+  width: 100%;
+}
+
+.evo-bar__empty-dot {
+  border-radius: 50%;
+  background: #0f172a;
+  border: 1px solid rgba(0, 229, 255, 0.2);
+}
+
+.evo-bar__mname,
+.evo-bar__yname {
+  margin-top: 4px;
+  color: var(--cyan);
+}
+
+.evo-bar__goal {
+  margin-top: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: rgba(255, 255, 255, 0.7);
+  max-width: 100%;
+  padding: 0 4px;
+  overflow: hidden;
+}
+
+.evo-bar__goal em {
+  font-style: normal;
+  color: var(--cyan);
+}
+
+.evo-pc {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+
+.evo-pc span {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-mono);
+  color: var(--text);
+  font-weight: 700;
+}

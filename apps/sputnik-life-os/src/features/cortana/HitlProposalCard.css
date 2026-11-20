@@ -1,0 +1,79 @@
+.hitl-card {
+  align-self: stretch;
+  max-width: min(640px, 100%);
+  padding: 12px 14px;
+  border: 1px solid var(--green);
+  border-radius: var(--radius);
+  background: rgba(0, 255, 136, 0.06);
+  box-shadow: 0 0 14px rgba(0, 255, 136, 0.15);
+}
+
+.hitl-card header {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--green);
+  margin-bottom: 8px;
+}
+
+.hitl-card__reason {
+  margin: 0 0 6px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.hitl-card__summary {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+
+.hitl-card textarea {
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--text);
+}
+
+.hitl-card__ops {
+  display: flex;
+  gap: 12px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--muted);
+  margin-bottom: 10px;
+}
+
+.hitl-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.hitl-card__actions button {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  border: 1px solid var(--cyan-dim);
+  padding: 6px 10px;
+  border-radius: var(--radius);
+}
+
+.cortana__tts {
+  margin-left: 8px;
+  border: none !important;
+  width: auto !important;
+  height: auto !important;
+  font-size: 12px;
+}
+
+.cortana__composer button.is-on,
+.cortana__toolbar button.is-on {
+  color: var(--cyan);
+  border-color: var(--cyan);
+}

@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sputnik Life OS v10.0</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <!-- Markdown Parser -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+    <!-- External Styles -->
+    <link rel="stylesheet" href="style.css">
+</head>
+<body class="bg-slate-100 text-slate-800 h-screen overflow-hidden relative transition-all duration-700 font-sans flex flex-col">
+
+    <!-- Backgrounds -->
+    <div id="bg-image" class="fixed inset-0 bg-cover bg-center transition-all duration-1000 scale-105 -z-20"></div>
+    <div id="bg-overlay" class="fixed inset-0 transition-colors duration-1000 -z-10 backdrop-blur-[2px]"></div>
+
+    <!-- TOP NAVIGATION -->
+    <header class="w-full z-50 p-4">
+        <div class="max-w-7xl mx-auto">
+            <nav class="flex items-center justify-between bg-white/20 backdrop-blur-xl border border-white/30 rounded-2xl p-2 shadow-lg">
+                <!-- Logo -->
+                <div class="hidden md:flex items-center gap-2 px-3">
+                    <div class="w-8 h-8 rounded-lg bg-white/20 flex items-center justify-center">
+                        <i data-lucide="leaf" class="text-white w-5 h-5"></i>
+                    </div>
+                    <span class="font-bold text-white tracking-wide text-sm">SPUTNIK</span>
+                </div>
+
+                <!-- Nav Buttons -->
+                <div class="flex flex-1 justify-center gap-2 md:gap-4 overflow-x-auto scrollbar-hide">
+                    <button onclick="switchTab('goals')" id="btn-goals" class="nav-btn p-3 rounded-xl transition-all relative group text-white/80 hover:bg-white/20 hover:text-white" title="Цели">
+                        <i data-lucide="target" class="w-6 h-6"></i>
+                    </button>
+                    <button onclick="switchTab('schedule')" id="btn-schedule" class="nav-btn p-3 rounded-xl transition-all relative group text-white/80 hover:bg-white/20 hover:text-white" title="Расписание">
+                        <i data-lucide="calendar" class="w-6 h-6"></i>
+                    </button>
+                    <button onclick="switchTab('habits')" id="btn-habits" class="nav-btn p-3 rounded-xl transition-all relative group text-white/80 hover:bg-white/20 hover:text-white" title="Привычки">
+                        <i data-lucide="sun" class="w-6 h-6"></i>
+                    </button>
+                    <button onclick="switchTab('path')" id="btn-path" class="nav-btn p-3 rounded-xl transition-all relative group text-white/80 hover:bg-white/20 hover:text-white" title="Путь">
+                        <i data-lucide="map-pin" class="w-6 h-6"></i>
+                    </button>
+                    <button onclick="switchTab('dreams')" id="btn-dreams" class="nav-btn p-3 rounded-xl transition-all relative group text-white/80 hover:bg-white/20 hover:text-white" title="Dream Board">
+                        <i data-lucide="image" class="w-6 h-6"></i>
+                    </button>
+                    <button onclick="switchTab('cortana')" id="btn-cortana" class="nav-btn p-3 rounded-xl transition-all relative group text-white/80 hover:bg-white/20 hover:text-white" title="Cortana AI">
+                        <i data-lucide="sparkles" class="w-6 h-6"></i>
+                    </button>
+                </div>
+            </nav>
+        </div>
+    </header>
+
+    <!-- MAIN CONTENT -->
+    <main class="flex-1 overflow-hidden relative w-full max-w-7xl mx-auto flex flex-col h-full">
+        <!-- Dynamic Page Title -->
+        <div class="px-4 md:px-8 mb-2 flex-shrink-0">
+             <h1 id="page-title" class="text-3xl font-bold text-white tracking-tight drop-shadow-md">Цели 2026</h1>
+        </div>
+        
+        <div id="content-area" class="flex-1 w-full h-full relative px-4 md:px-8 pb-4 overflow-y-auto scrollbar-hide">
+            <!-- Dynamic Content Injected here by JS -->
+        </div>
+    </main>
+
+    <!-- MODALS -->
+    
+    <!-- Goal Modal -->
+    <div id="goal-modal" class="fixed inset-0 z-[100] hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-md animate-fade-in">
+        <div class="bg-white rounded-3xl w-full max-w-4xl max-h-[90vh] overflow-hidden shadow-2xl flex flex-col border border-slate-200">
+            <div class="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50/80 backdrop-blur-md">
+                <div class="flex items-center gap-5 flex-1">
+                    <div id="modal-icon-container" class="p-4 rounded-2xl bg-white border border-slate-200 shadow-md transition-all"></div>
+                    <div class="flex-1">
+                        <input id="modal-title-input" class="text-3xl font-bold text-slate-800 bg-transparent border-none focus:ring-0 p-0 w-full" disabled />
+                        <p class="text-slate-500 font-medium">Карточка цели</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-4 bg-slate-100 rounded-xl px-4 py-2 mr-4">
+                    <button onclick="changeMonth(-1)" class="text-slate-500 hover:text-indigo-600"><i data-lucide="chevron-left" class="w-5 h-5"></i></button>
+                    <span id="modal-month-display" class="font-bold text-slate-700 min-w-[80px] text-center">Январь</span>
+                    <button onclick="changeMonth(1)" class="text-slate-500 hover:text-indigo-600"><i data-lucide="chevron-right" class="w-5 h-5"></i></button>
+                </div>
+                <div class="flex items-center gap-3">
+                    <button id="modal-edit-btn" onclick="toggleGoalEdit()" class="p-3 rounded-xl bg-white border border-slate-200 text-indigo-600 hover:bg-indigo-50 transition-colors shadow-sm">
+                        <i data-lucide="edit-2" class="w-5 h-5"></i>
+                    </button>
+                    <button onclick="closeGoalModal()" class="p-3 rounded-xl bg-white border border-slate-200 text-slate-500 hover:bg-slate-100 transition-colors shadow-sm">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+            </div>
+            <div id="modal-body" class="p-8 overflow-y-auto flex-1 bg-slate-50/50"></div>
+        </div>
+    </div>
+
+    <!-- AI Settings Modal -->
+    <div id="ai-settings-modal" class="fixed inset-0 z-[150] hidden items-center justify-center p-4 bg-slate-900/80 backdrop-blur-md animate-fade-in">
+        <div class="bg-white rounded-3xl w-full max-w-md p-6 shadow-2xl">
+            <h3 class="text-xl font-bold mb-4">Настройки ИИ</h3>
+            <div class="mb-4">
+                <label class="block text-sm font-bold text-slate-700 mb-2">Провайдер</label>
+                <select id="ai-provider" onchange="toggleAIInputs()" class="w-full p-3 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none bg-slate-50">
+                    <option value="gemini">Google Gemini</option>
+                    <option value="openai">OpenAI (ChatGPT)</option>
+                    <option value="custom">Custom (Local)</option>
+                </select>
+            </div>
+            
+            <div id="settings-gemini" class="provider-settings">
+                <p class="text-xs text-slate-500 mb-2">Ключ от Google AI Studio</p>
+                <input type="password" id="gemini-api-key" placeholder="AIza..." class="w-full p-3 border border-slate-300 rounded-xl mb-4 outline-none">
+            </div>
+            
+            <div id="settings-openai" class="provider-settings hidden">
+                <p class="text-xs text-slate-500 mb-2">Ключ OpenAI (sk-...)</p>
+                <input type="password" id="openai-api-key" placeholder="sk-..." class="w-full p-3 border border-slate-300 rounded-xl mb-4 outline-none">
+            </div>
+            
+            <div id="settings-custom" class="provider-settings hidden">
+                <p class="text-xs text-slate-500 mb-2">Endpoint URL</p>
+                <input type="text" id="custom-url" placeholder="https://api.groq.com..." class="w-full p-3 border border-slate-300 rounded-xl mb-2 outline-none">
+                <input type="password" id="custom-key" placeholder="API Key" class="w-full p-3 border border-slate-300 rounded-xl mb-4 outline-none">
+            </div>
+            
+            <div class="flex justify-end gap-2 mt-2">
+                <button onclick="document.getElementById('ai-settings-modal').classList.add('hidden')" class="px-4 py-2 text-slate-500">Отмена</button>
+                <button onclick="saveAiSettings()" class="px-6 py-2 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700">Сохранить</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Habit Modal -->
+    <div id="habit-modal" class="fixed inset-0 z-[100] hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-md">
+        <div class="bg-white rounded-3xl w-full max-w-md overflow-hidden shadow-2xl flex flex-col border border-slate-200">
+            <div class="p-4 border-b flex justify-between items-center">
+                <h3 class="font-bold text-lg">Привычка</h3>
+                <button onclick="closeHabitModal()" class="text-slate-400"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <div class="p-6 space-y-4 overflow-y-auto">
+                <input id="habit-title" class="edit-input font-bold" placeholder="Название">
+                <div>
+                    <label class="text-xs text-slate-500 font-bold uppercase mb-2 block">История (30 дней)</label>
+                    <div id="habit-history-editor" class="grid grid-cols-10 gap-1 bg-slate-50 p-3 rounded-xl"></div>
+                </div>
+                <div class="flex gap-2 pt-2">
+                    <button onclick="saveHabitEdit()" class="flex-1 bg-indigo-600 text-white py-2 rounded-xl font-bold">Сохранить</button>
+                    <button onclick="deleteHabit()" class="px-4 bg-red-100 text-red-600 py-2 rounded-xl font-bold"><i data-lucide="trash-2" class="w-5 h-5"></i></button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Dream Modal -->
+    <div id="dream-modal" class="fixed inset-0 z-[100] hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-md">
+        <div class="bg-white rounded-3xl w-full max-w-md overflow-hidden shadow-2xl flex flex-col border border-slate-200">
+            <div class="p-4 border-b flex justify-between items-center">
+                <h3 class="font-bold text-lg">Мечта</h3>
+                <button onclick="closeDreamModal()" class="text-slate-400"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <div class="p-6 space-y-4">
+                <input id="dream-title" class="edit-input font-bold text-lg" placeholder="Название">
+                <textarea id="dream-desc" class="edit-input h-24 resize-none" placeholder="Описание"></textarea>
+                <input id="dream-img" class="edit-input text-xs text-slate-500" placeholder="URL изображения">
+                <div class="flex gap-2 pt-2">
+                    <button onclick="saveDream()" class="flex-1 bg-indigo-600 text-white py-2 rounded-xl font-bold">Сохранить</button>
+                    <button onclick="deleteDream()" class="px-4 bg-red-100 text-red-600 py-2 rounded-xl font-bold"><i data-lucide="trash-2" class="w-5 h-5"></i></button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Path Modal -->
+    <div id="path-modal" class="fixed inset-0 z-[100] hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-md">
+        <div class="bg-white rounded-3xl w-full max-w-4xl max-h-[90vh] overflow-hidden shadow-2xl flex flex-col border border-slate-200">
+            <div class="p-6 border-b flex justify-between items-center">
+                <h3 class="font-bold text-2xl" id="path-modal-title">Редактор</h3>
+                <div class="flex gap-2">
+                    <button onclick="insertPathImage()" class="p-2 rounded-xl bg-slate-100" title="Добавить изображение"><i data-lucide="image-plus" class="w-5 h-5"></i></button>
+                    <button onclick="savePathData()" class="p-2 rounded-xl bg-indigo-600 text-white px-4 font-bold">Сохранить</button>
+                    <button onclick="closePathModal()" class="p-2 rounded-xl text-slate-400"><i data-lucide="x" class="w-5 h-5"></i></button>
+                </div>
+            </div>
+            <div class="p-6 flex-1 overflow-y-auto bg-slate-50">
+                <div id="path-editor" class="rich-editor" contenteditable="true"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- External Logic -->
+    <script src="script.js"></script>
+</body>
+</html>

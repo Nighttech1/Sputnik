@@ -1,0 +1,51 @@
+name: sputnik_flutter
+description: Sputnik Life OS - персональная операционная система для управления целями, временем и метриками.
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.0.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.6
+  go_router: ^14.0.0
+  provider: ^6.1.2
+  drift: ^2.20.0
+  sqlite3: ^2.4.0
+  sqlite3_flutter_libs: ^0.5.41
+  path_provider: ^2.1.2
+  path: ^1.9.0
+  http: ^1.2.0
+  connectivity_plus: ^6.0.5
+  google_fonts: ^6.2.1
+  image_picker: ^1.0.7
+  image: ^4.1.7
+  url_launcher: ^6.2.5
+  web: ^1.0.0
+  flutter_timezone: ^5.0.1
+  rrule: ^0.2.18
+  archive: ^4.0.2
+  file_picker: ^8.0.0
+  flutter_tts: ^4.2.0
+  speech_to_text: ^7.0.0
+  just_audio: ^0.9.40
+  piper_tts_plugin:
+    git:
+      url: https://github.com/dev-6768/piper_tts_plugin.git
+      ref: dev-6768-v0.0.3
+  flutter_animate: ^4.5.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+  drift_dev: ^2.20.0
+  build_runner: ^2.4.9
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/voices/piper/
+    - assets/images/

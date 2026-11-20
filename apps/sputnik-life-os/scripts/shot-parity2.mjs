@@ -1,0 +1,40 @@
+import { chromium } from 'playwright'
+import fs from 'fs'
+import path from 'path'
+
+const out = 'd:/Applications/Sputnik/Memory/tickets/C-44-lock-wallpapers/visual'
+fs.mkdirSync(out, { recursive: true })
+const browser = await chromium.launch()
+const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+await page.goto('http://localhost:5174/lock', { waitUntil: 'domcontentloaded', timeout: 15000 })
+await page.waitForTimeout(1000)
+await page.screenshot({ path: path.join(out, '1440-lock.png'), fullPage: true })
+const body = await page.locator('body').innerText()
+console.log('BODY_SNIP', body.slice(0, 400))
+await page.locator('input').first().fill('sputnik')
+await page.getByRole('button', { name: 'Войти' }).click()
+await page.waitForTimeout(800)
+console.log('URL', page.url())
+await page.goto('http://localhost:5174/path', { waitUntil: 'domcontentloaded' })
+await page.waitForTimeout(800)
+await page.screenshot({ path: 'd:/Applications/Sputnik/Memory/tickets/C-40-path-vision-react/visual/1440-path.png', fullPage: true })
+const pathText = await page.locator('body').innerText()
+console.log('PATH_SNIP', pathText.slice(0, 400))
+const hex = page.locator('.path__hex').first()
+console.log('HEX_COUNT', await page.locator('.path__hex').count())
+if (await hex.count()) {
+  await hex.click()
+  await page.waitForTimeout(400)
+  await page.screenshot({ path: 'd:/Applications/Sputnik/Memory/tickets/C-40-path-vision-react/visual/1440-vision.png' })
+}
+await page.goto('http://localhost:5174/dreams', { waitUntil: 'domcontentloaded' })
+await page.waitForTimeout(500)
+await page.screenshot({ path: 'd:/Applications/Sputnik/Memory/tickets/C-42-dreams-editor/visual/1440-dreams.png', fullPage: true })
+await page.goto('http://localhost:5174/cortana', { waitUntil: 'domcontentloaded' })
+await page.waitForTimeout(500)
+await page.screenshot({ path: 'd:/Applications/Sputnik/Memory/tickets/C-43-cortana-chat/visual/1440-chat.png' })
+await page.goto('http://localhost:5174/biometrics', { waitUntil: 'domcontentloaded' })
+await page.waitForTimeout(500)
+await page.screenshot({ path: 'd:/Applications/Sputnik/Memory/tickets/C-39-temporal-bio-data/visual/1440-bio-v2.png', fullPage: true })
+await browser.close()
+console.log('done')

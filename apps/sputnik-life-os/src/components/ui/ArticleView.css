@@ -1,0 +1,318 @@
+.article-fs {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(1, 11, 20, 0.92);
+  overflow: auto;
+  padding: 24px 16px 48px;
+  overscroll-behavior: contain;
+}
+
+.article-fs__close {
+  position: fixed;
+  top: 16px;
+  right: 20px;
+  z-index: 2;
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  border: 1px solid rgba(230, 247, 255, 0.3);
+  background: rgba(1, 11, 20, 0.7);
+  color: var(--text);
+  font-size: 28px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.article-fs__sheet {
+  position: relative;
+  max-width: 860px;
+  margin: 0 auto;
+  border-radius: 20px;
+  overflow: hidden;
+  border: 1px solid rgba(0, 229, 255, 0.25);
+  background: #0a121a;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
+}
+
+.article-fs__hero {
+  position: relative;
+  height: min(42vh, 360px);
+  background-size: cover;
+  background-position: center;
+}
+
+.article-fs__hero-hit {
+  position: absolute;
+  inset: 0;
+  border: none;
+  background: transparent;
+  cursor: zoom-in;
+  z-index: 1;
+}
+
+.article-fs__hero .img-replace {
+  z-index: 4;
+}
+
+.article-fs__inner {
+  padding: 28px 32px 40px;
+}
+
+.article-fs__kicker {
+  margin: 0 0 10px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--cyan);
+}
+
+.article-fs__title-label {
+  display: block;
+  margin: 0 0 8px;
+  font-family: var(--font-century);
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--cyan);
+}
+
+.article-fs__title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 22px;
+  flex-wrap: wrap;
+}
+
+.article-fs__title {
+  margin: 0;
+  flex: 1 1 min(100%, 16rem);
+  min-width: 0;
+  font-family: var(--font-century);
+  font-size: clamp(28px, 4vw, 42px);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+  color: var(--text);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+
+.article-fs__title-input {
+  width: 100%;
+  min-height: 2.6em;
+  resize: vertical;
+  field-sizing: content;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid transparent;
+  padding: 0 0 6px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.article-fs__title-input:focus {
+  outline: none;
+  border-bottom-color: var(--cyan);
+}
+
+.article-fs__age {
+  flex-shrink: 0;
+  font-family: var(--font-display);
+  font-size: clamp(22px, 3vw, 32px);
+  letter-spacing: 0.08em;
+  color: var(--cyan);
+  padding-top: 6px;
+}
+
+.article-fs__body {
+  font-family: 'Century Gothic', CenturyGothic, AppleGothic, 'Didact Gothic', var(--font-body),
+    sans-serif;
+  font-size: 17px;
+  line-height: 1.7;
+  color: rgba(230, 247, 255, 0.92);
+}
+
+.article-fs__editor {
+  width: 100%;
+  min-height: 280px;
+  resize: vertical;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid rgba(0, 229, 255, 0.28);
+  background: rgba(1, 11, 20, 0.45);
+  color: var(--text);
+  font: inherit;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.article-fs__block {
+  margin: 0 0 1.25em;
+  overflow: auto;
+}
+
+.article-fs__block p {
+  margin: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.article-fs__float-wrap {
+  position: relative;
+  width: min(42%, 280px);
+  margin: 4px 0 12px;
+}
+
+.article-fs__float {
+  width: 100%;
+  border-radius: 12px;
+  border: 1px solid rgba(0, 229, 255, 0.2);
+  object-fit: cover;
+  aspect-ratio: 4 / 3;
+  display: block;
+}
+
+.article-fs__float--left {
+  float: left;
+  margin-right: 18px;
+}
+
+.article-fs__float--right {
+  float: right;
+  margin-left: 18px;
+}
+
+.article-fs__gallery {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.article-fs__slot {
+  position: relative;
+  width: min(42%, 280px);
+  margin: 0;
+}
+
+.article-fs__slot-open {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: zoom-in;
+}
+
+.article-fs__slot img {
+  width: 100%;
+  border-radius: 12px;
+  border: 1px solid rgba(0, 229, 255, 0.2);
+  object-fit: cover;
+  aspect-ratio: 4 / 3;
+  display: block;
+}
+
+.article-fs__add {
+  width: min(42%, 280px);
+  min-height: 120px;
+  border-radius: 12px;
+  border: 1px dashed rgba(0, 229, 255, 0.45);
+  background: rgba(0, 229, 255, 0.06);
+  color: var(--cyan);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.article-fs__lightbox {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  background: rgba(1, 11, 20, 0.92);
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  border-radius: inherit;
+}
+
+.article-fs__lightbox img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 8px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
+}
+
+.article-fs__lightbox-x {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  border: 1px solid rgba(230, 247, 255, 0.35);
+  background: rgba(1, 11, 20, 0.75);
+  color: var(--text);
+  font-size: 24px;
+  cursor: pointer;
+}
+
+.article-fs__empty {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.article-fs__foot {
+  margin-top: 28px;
+  padding-top: 16px;
+  border-top: 1px solid var(--cyan-dim);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: flex-end;
+}
+
+.article-fs__foot .hud-btn {
+  padding: 10px 14px;
+  border: 1px solid var(--cyan);
+  border-radius: var(--radius);
+  color: var(--cyan);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  font-size: 11px;
+  background: rgba(0, 229, 255, 0.08);
+  cursor: pointer;
+}
+
+@media (max-width: 640px) {
+  .article-fs__inner {
+    padding: 20px 16px 28px;
+  }
+  .article-fs__float-wrap,
+  .article-fs__slot {
+    width: 100%;
+    float: none;
+    margin: 0 0 12px;
+  }
+  .article-fs__title-row {
+    flex-direction: column;
+    gap: 8px;
+  }
+  .article-fs__title,
+  .article-fs__title-input {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+  .article-fs__age {
+    order: -1;
+  }
+}

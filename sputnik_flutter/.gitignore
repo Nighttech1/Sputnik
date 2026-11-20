@@ -1,0 +1,9 @@
+# API ключ — не коммитить
+lib/config/api_keys_secret.dart
+
+# Gradle cache (хранится в папке проекта на D:)
+.gradle_home/
+.gradle_home_fresh/
+
+# Pub cache (если настроен PUB_CACHE в папке проекта)
+.pub_cache/

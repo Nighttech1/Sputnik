@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sputnik Life OS v10.0 (Top Nav)</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <!-- Markdown Parser -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+    <!-- Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        
+        /* Scrollbar hiding */
+        .scrollbar-hide::-webkit-scrollbar { display: none; }
+        .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in { animation: fadeIn 0.4s cubic-bezier(0.4, 0, 0.2, 1) forwards; }
+
+        /* Cyber Card Style */
+        .cyber-card-vertical {
+            position: relative;
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.6);
+            /* Double Cut: Top-Left & Bottom-Right */
+            clip-path: polygon(
+                60px 0, 100% 0, 
+                100% calc(100% - 40px), calc(100% - 40px) 100%, 
+                0 100%, 0 60px
+            );
+            transition: all 0.3s ease;
+            overflow: hidden;
+        }
+        .cyber-card-vertical:hover {
+            transform: scale(1.01) translateX(5px);
+            box-shadow: -10px 10px 30px rgba(0,0,0,0.15);
+            z-index: 10;
+            background: rgba(255, 255, 255, 0.95);
+        }
+
+        .progress-fill {
+            position: absolute; top: 0; left: 0; bottom: 0; z-index: -1;
+            transition: width 1s ease-in-out; opacity: 0.2; 
+        }
+
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.75);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.6);
+            box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.05);
+        }
+
+        /* Interactive Charts Container */
+        .charts-scene {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 350px;
+            position: relative;
+            margin-top: 20px;
+        }
+        
+        .chart-wrapper {
+            transition: all 0.5s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+            background: rgba(255,255,255,0.85);
+            border-radius: 50%;
+            padding: 10px;
+            border: 1px solid rgba(255,255,255,0.8);
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            backdrop-filter: blur(10px);
+            cursor: pointer;
+            position: relative;
+        }
+
+        /* Fixed Layout - Scaled Down to prevent overlap */
+        .chart-wrapper.year-2024 { z-index: 5; transform: scale(0.7) translateX(80px); opacity: 0.8; }
+        .chart-wrapper.year-2025 { z-index: 5; transform: scale(0.7) translateX(-80px); opacity: 0.8; }
+        /* Reduced scale for 2026 to fix overlap */
+        .chart-wrapper.year-2026 { 
+            z-index: 10; 
+            transform: scale(1.05); 
+            box-shadow: 0 20px 50px rgba(79, 70, 229, 0.25); 
+            border-color: #6366f1; 
+            background: #fff;
+        }
+
+        /* Hover Interaction */
+        .chart-wrapper:hover {
+            z-index: 20 !important;
+            transform: scale(1.2) !important; 
+            background: #fff !important;
+            box-shadow: 0 25px 60px rgba(0,0,0,0.2) !important;
+        }
+
+        /* Inputs */
+        .edit-input {
+            background: rgba(255, 255, 255, 0.9); border: 1px solid #cbd5e1;
+            padding: 10px; border-radius: 8px; width: 100%;
+            outline: none; transition: all 0.2s; font-size: 0.9rem;
+        }
+        .edit-input:focus { border-color: #6366f1; box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.1); }
+
+        /* Custom Checkbox */
+        .custom-checkbox {
+            appearance: none; background-color: rgba(255,255,255,0.8); margin: 0;
+            color: currentColor; width: 1.25em; height: 1.25em;
+            border: 2px solid currentColor; border-radius: 0.2em;
+            display: grid; place-content: center; cursor: pointer; transition: all 0.2s;
+        }
+        .custom-checkbox::before {
+            content: ""; width: 0.65em; height: 0.65em; transform: scale(0);
+            transition: 120ms transform ease-in-out; box-shadow: inset 1em 1em currentColor;
+            transform-origin: center; clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+        }
+        .custom-checkbox:checked::before { transform: scale(1); }
+
+        /* Habit Grid */
+        .habit-grid { display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; margin-top: 8px; }
+        .habit-cell { aspect-ratio: 1; border-radius: 3px; transition: all 0.2s; opacity: 0.8; }
+        .habit-cell.done { background-color: #10b981; } 
+        .habit-cell.missed { background-color: #ef4444; } 
+        .habit-cell.empty { background-color: #cbd5e1; }
+        .habit-cell.clickable:hover { transform: scale(1.3); cursor: pointer; z-index: 10; border: 1px solid #475569; }
+
+        /* Dream Board 3x3 */
+        .dream-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5rem; }
+        .dream-item { border-radius: 1.5rem; overflow: hidden; position: relative; aspect-ratio: 1/1; transition: transform 0.3s; cursor: pointer; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        .dream-item:hover { transform: scale(1.03); z-index: 10; box-shadow: 0 10px 20px rgba(0,0,0,0.2); }
+
+        /* Chat */
+        .ai-message { background: white; color: #1e293b; border-radius: 16px; border-bottom-left-radius: 4px; padding: 12px 16px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); margin-bottom: 12px; max-width: 85%; }
+        .user-message { background: #4f46e5; color: white; border-radius: 16px; border-bottom-right-radius: 4px; padding: 12px 16px; margin-bottom: 12px; max-width: 85%; margin-left: auto; }
+        .typing-indicator span { display: inline-block; width: 6px; height: 6px; background-color: #94a3b8; border-radius: 50%; animation: typing 1.4s infinite ease-in-out both; margin: 0 2px; }
+        .typing-indicator span:nth-child(1) { animation-delay: -0.32s; }
+        .typing-indicator span:nth-child(2) { animation-delay: -0.16s; }
+        @keyframes typing { 0%, 80%, 100% { transform: scale(0); } 40% { transform: scale(1); } }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-800 h-screen overflow-hidden relative transition-all duration-700 font-sans flex flex-col">
+
+    <!-- Backgrounds -->
+    <div id="bg-image" class="fixed inset-0 bg-cover bg-center transition-all duration-1000 scale-105 -z-20"></div>
+    <div id="bg-overlay" class="fixed inset-0 transition-colors duration-1000 -z-10 backdrop-blur-[2px]"></div>
+
+    <!-- TOP NAVIGATION -->
+    <header class="w-full z-50 p-4">
+        <div class="max-w-7xl mx-auto">
+            <nav class="flex items-center justify-between bg-white/20 backdrop-blur-xl border border-white/30 rounded-2xl p-2 shadow-lg">
+                <!-- Logo -->
+                <div class="hidden md:flex items-center gap-2 px-3">
+                    <div class="w-8 h-8 rounded-lg bg-white/20 flex items-center justify-center">
+                        <i data-lucide="leaf" class="text-white w-5 h-5"></i>
+                    </div>
+                    <span class="font-bold text-white tracking-wide text-sm">SPUTNIK</span>
+                </div>
+
+                <!-- Nav Buttons -->
+                <div class="flex flex-1 justify-center gap-2 md:gap-4 overflow-x-auto scrollbar-hide">
+                    <button onclick="switchTab('goals')" id="btn-goals" class="nav-btn p-3 rounded-xl transition-all relative group text-white/80 hover:bg-white/20 hover:text-white" title="Цели"><i data-lucide="target" class="w-6 h-6"></i></button>
+                    <button onclick="switchTab('schedule')" id="btn-schedule" class="nav-btn p-3 rounded-xl transition-all relative group text-white/80 hover:bg-white/20 hover:text-white" title="Расписание"><i data-lucide="calendar" class="w-6 h-6"></i></button>
+                    <button onclick="switchTab('habits')" id="btn-habits" class="nav-btn p-3 rounded-xl transition-all relative group text-white/80 hover:bg-white/20 hover:text-white" title="Привычки"><i data-lucide="sun" class="w-6 h-6"></i></button>
+                    <button onclick="switchTab('path')" id="btn-path" class="nav-btn p-3 rounded-xl transition-all relative group text-white/80 hover:bg-white/20 hover:text-white" title="Путь"><i data-lucide="map-pin" class="w-6 h-6"></i></button>
+                    <button onclick="switchTab('dreams')" id="btn-dreams" class="nav-btn p-3 rounded-xl transition-all relative group text-white/80 hover:bg-white/20 hover:text-white" title="Dream Board"><i data-lucide="image" class="w-6 h-6"></i></button>
+                    <!-- CORTANA BUTTON HERE -->
+                    <button onclick="switchTab('cortana')" id="btn-cortana" class="nav-btn p-3 rounded-xl transition-all relative group text-white/80 hover:bg-white/20 hover:text-white" title="Cortana AI"><i data-lucide="sparkles" class="w-6 h-6"></i></button>
+                </div>
+            </nav>
+        </div>
+    </header>
+
+    <!-- MAIN CONTENT -->
+    <main class="flex-1 overflow-hidden relative w-full max-w-7xl mx-auto flex flex-col h-full">
+        <!-- Dynamic Page Title (Optional or integrated into content) -->
+        <div class="px-4 md:px-8 mb-2 flex-shrink-0">
+             <h1 id="page-title" class="text-3xl font-bold text-white tracking-tight drop-shadow-md">Цели 2026</h1>
+        </div>
+        
+        <div id="content-area" class="flex-1 w-full h-full relative px-4 md:px-8 pb-4 overflow-y-auto scrollbar-hide">
+            <!-- Dynamic Content -->
+        </div>
+    </main>
+
+    <!-- MODALS -->
+    <!-- Goal Modal -->
+    <div id="goal-modal" class="fixed inset-0 z-[100] hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-md animate-fade-in">
+        <div class="bg-white rounded-3xl w-full max-w-4xl max-h-[90vh] overflow-hidden shadow-2xl flex flex-col border border-slate-200">
+            <div class="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50/80 backdrop-blur-md">
+                <div class="flex items-center gap-5 flex-1">
+                    <div id="modal-icon-container" class="p-4 rounded-2xl bg-white border border-slate-200 shadow-md transition-all"></div>
+                    <div class="flex-1"><input id="modal-title-input" class="text-3xl font-bold text-slate-800 bg-transparent border-none focus:ring-0 p-0 w-full" disabled /><p class="text-slate-500 font-medium">Карточка цели</p></div>
+                </div>
+                <div class="flex items-center gap-4 bg-slate-100 rounded-xl px-4 py-2 mr-4">
+                    <button onclick="changeMonth(-1)" class="text-slate-500 hover:text-indigo-600"><i data-lucide="chevron-left" class="w-5 h-5"></i></button>
+                    <span id="modal-month-display" class="font-bold text-slate-700 min-w-[80px] text-center">Январь</span>
+                    <button onclick="changeMonth(1)" class="text-slate-500 hover:text-indigo-600"><i data-lucide="chevron-right" class="w-5 h-5"></i></button>
+                </div>
+                <div class="flex items-center gap-3">
+                    <button id="modal-edit-btn" onclick="toggleGoalEdit()" class="p-3 rounded-xl bg-white border border-slate-200 text-indigo-600 hover:bg-indigo-50 transition-colors shadow-sm"><i data-lucide="edit-2" class="w-5 h-5"></i></button>
+                    <button onclick="closeGoalModal()" class="p-3 rounded-xl bg-white border border-slate-200 text-slate-500 hover:bg-slate-100 transition-colors shadow-sm"><i data-lucide="x" class="w-5 h-5"></i></button>
+                </div>
+            </div>
+            <div id="modal-body" class="p-8 overflow-y-auto flex-1 bg-slate-50/50"></div>
+        </div>
+    </div>
+
+    <!-- AI Settings Modal -->
+    <div id="ai-settings-modal" class="fixed inset-0 z-[150] hidden items-center justify-center p-4 bg-slate-900/80 backdrop-blur-md animate-fade-in">
+        <div class="bg-white rounded-3xl w-full max-w-md p-6 shadow-2xl">
+            <h3 class="text-xl font-bold mb-4">Настройки ИИ</h3>
+            <div class="mb-4">
+                <label class="block text-sm font-bold text-slate-700 mb-2">Провайдер</label>
+                <select id="ai-provider" onchange="toggleAIInputs()" class="w-full p-3 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none bg-slate-50">
+                    <option value="gemini">Google Gemini</option>
+                    <option value="openai">OpenAI (ChatGPT)</option>
+                    <option value="custom">Custom (Local)</option>
+                </select>
+            </div>
+            <div id="settings-gemini" class="provider-settings"><p class="text-xs text-slate-500 mb-2">Ключ от Google AI Studio</p><input type="password" id="gemini-api-key" placeholder="AIza..." class="w-full p-3 border border-slate-300 rounded-xl mb-4 outline-none"></div>
+            <div id="settings-openai" class="provider-settings hidden"><p class="text-xs text-slate-500 mb-2">Ключ OpenAI (sk-...)</p><input type="password" id="openai-api-key" placeholder="sk-..." class="w-full p-3 border border-slate-300 rounded-xl mb-4 outline-none"></div>
+            <div id="settings-custom" class="provider-settings hidden"><p class="text-xs text-slate-500 mb-2">Endpoint URL</p><input type="text" id="custom-url" placeholder="https://api.groq.com..." class="w-full p-3 border border-slate-300 rounded-xl mb-2 outline-none"><input type="password" id="custom-key" placeholder="API Key" class="w-full p-3 border border-slate-300 rounded-xl mb-4 outline-none"></div>
+            <div class="flex justify-end gap-2 mt-2"><button onclick="document.getElementById('ai-settings-modal').classList.add('hidden')" class="px-4 py-2 text-slate-500">Отмена</button><button onclick="saveAiSettings()" class="px-6 py-2 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700">Сохранить</button></div>
+        </div>
+    </div>
+
+    <!-- Other Modals -->
+    <div id="habit-modal" class="fixed inset-0 z-[100] hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-md"><div class="bg-white rounded-3xl w-full max-w-md overflow-hidden shadow-2xl flex flex-col border border-slate-200"><div class="p-4 border-b flex justify-between items-center"><h3 class="font-bold text-lg">Привычка</h3><button onclick="closeHabitModal()" class="text-slate-400"><i data-lucide="x" class="w-5 h-5"></i></button></div><div class="p-6 space-y-4 overflow-y-auto"><input id="habit-title" class="edit-input font-bold" placeholder="Название"><div><label class="text-xs text-slate-500 font-bold uppercase mb-2 block">История (30 дней)</label><div id="habit-history-editor" class="grid grid-cols-10 gap-1 bg-slate-50 p-3 rounded-xl"></div></div><div class="flex gap-2 pt-2"><button onclick="saveHabitEdit()" class="flex-1 bg-indigo-600 text-white py-2 rounded-xl font-bold">Сохранить</button><button onclick="deleteHabit()" class="px-4 bg-red-100 text-red-600 py-2 rounded-xl font-bold"><i data-lucide="trash-2" class="w-5 h-5"></i></button></div></div></div></div>
+    <div id="dream-modal" class="fixed inset-0 z-[100] hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-md"><div class="bg-white rounded-3xl w-full max-w-md overflow-hidden shadow-2xl flex flex-col border border-slate-200"><div class="p-4 border-b flex justify-between items-center"><h3 class="font-bold text-lg">Мечта</h3><button onclick="closeDreamModal()" class="text-slate-400"><i data-lucide="x" class="w-5 h-5"></i></button></div><div class="p-6 space-y-4"><input id="dream-title" class="edit-input font-bold text-lg"><textarea id="dream-desc" class="edit-input h-24 resize-none"></textarea><input id="dream-img" class="edit-input text-xs text-slate-500" placeholder="URL"><div class="flex gap-2 pt-2"><button onclick="saveDream()" class="flex-1 bg-indigo-600 text-white py-2 rounded-xl font-bold">Сохранить</button><button onclick="deleteDream()" class="px-4 bg-red-100 text-red-600 py-2 rounded-xl font-bold"><i data-lucide="trash-2" class="w-5 h-5"></i></button></div></div></div></div>
+    <div id="path-modal" class="fixed inset-0 z-[100] hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-md"><div class="bg-white rounded-3xl w-full max-w-4xl max-h-[90vh] overflow-hidden shadow-2xl flex flex-col border border-slate-200"><div class="p-6 border-b flex justify-between items-center"><h3 class="font-bold text-2xl" id="path-modal-title">Редактор</h3><div class="flex gap-2"><button onclick="insertPathImage()" class="p-2 rounded-xl bg-slate-100"><i data-lucide="image-plus" class="w-5 h-5"></i></button><button onclick="savePathData()" class="p-2 rounded-xl bg-indigo-600 text-white px-4">Сохранить</button><button onclick="closePathModal()" class="p-2 rounded-xl text-slate-400"><i data-lucide="x" class="w-5 h-5"></i></button></div></div><div class="p-6 flex-1 overflow-y-auto bg-slate-50"><div id="path-editor" class="rich-editor" contenteditable="true"></div></div></div></div>
+
+    <!-- LOGIC -->
+    <script>
+        // --- CONFIG ---
+        const themes = {
+            goals: { bg: "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?q=80&w=2560&auto=format&fit=crop", overlay: "bg-slate-900/40" },
+            schedule: { bg: "https://images.unsplash.com/photo-1506784983877-45594efa4cbe?q=80&w=2560&auto=format&fit=crop", overlay: "bg-indigo-900/30" },
+            habits: { bg: "https://images.unsplash.com/photo-1470252649378-9c29740c9fa8?q=80&w=2560&auto=format&fit=crop", overlay: "bg-orange-900/30" },
+            path: { bg: "https://images.unsplash.com/photo-1454496522488-7a8e488e8606?q=80&w=2560&auto=format&fit=crop", overlay: "bg-blue-900/30" },
+            dreams: { bg: "https://images.unsplash.com/photo-1481627834876-b7833e8f5570?q=80&w=2560&auto=format&fit=crop", overlay: "bg-pink-900/30" },
+            cortana: { bg: "https://images.unsplash.com/photo-1635070041078-e363dbe005cb?q=80&w=2560&auto=format&fit=crop", overlay: "bg-purple-900/40" }
+        };
+        const monthNames = ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"];
+        const dailyQuotes = ["Деньги получает тот, кто организовывает труд людей.", "Твой единственный лимит — это ты сам.", "Дисциплина — это решение делать то, чего очень не хочется делать."];
+
+        // --- DATA ---
+        const defaultGoals = [
+            { id: 'g1', category: 'WORK', icon: 'briefcase', color: 'text-blue-600', bg: 'bg-blue-600', title: 'Работа', yearTarget: 'Свое консалтинговое бюро.', history: { y2024: "Освоение Revit.", y2025: "Курс Бим менеджер.", val2024: 60, val2025: 80 } },
+            { id: 'g2', category: 'FINANCE', icon: 'dollar-sign', color: 'text-pink-500', bg: 'bg-pink-500', title: 'Финансы', yearTarget: 'Пассивный доход 15к$.', history: { y2024: "Доход 100к+.", y2025: "Стабилизация 160к.", val2024: 40, val2025: 70 } },
+            { id: 'g3', category: 'HEALTH', icon: 'activity', color: 'text-green-500', bg: 'bg-green-500', title: 'Здоровье', yearTarget: 'Тело атлета.', history: { y2024: "Бассейн.", y2025: "Абонемент.", val2024: 30, val2025: 50 } },
+            { id: 'g4', category: 'SOFT', icon: 'users', color: 'text-cyan-400', bg: 'bg-cyan-400', title: 'Софт', yearTarget: 'Нетворк 100 чел.', history: { y2024: "Страх.", y2025: "Курсы.", val2024: 20, val2025: 60 } },
+            { id: 'g5', category: 'BRIGHTNESS', icon: 'sun', color: 'text-yellow-400', bg: 'bg-yellow-400', title: 'Яркость', yearTarget: 'Языки, Танцы.', history: { y2024: "Суздаль.", y2025: "Танцы.", val2024: 40, val2025: 65 } },
+            { id: 'g6', category: 'FAMILY', icon: 'heart', color: 'text-purple-500', bg: 'bg-purple-500', title: 'Семья', yearTarget: 'Гармония.', history: { y2024: "Мало.", y2025: "Норм.", val2024: 50, val2025: 80 } },
+            { id: 'g7', category: 'ENV', icon: 'home', color: 'text-orange-500', bg: 'bg-orange-500', title: 'Окружение', yearTarget: 'Чистота.', history: { y2024: "Хаос.", y2025: "Система.", val2024: 30, val2025: 75 } },
+            { id: 'g8', category: 'PERSONAL', icon: 'user', color: 'text-red-500', bg: 'bg-red-500', title: 'Личное', yearTarget: 'Осознанность.', history: { y2024: "Курение.", y2025: "Бросил.", val2024: 20, val2025: 70 } }
+        ];
+
+        function initMonths(goals) {
+            goals.forEach(g => {
+                if (!g.monthsData) {
+                    g.monthsData = Array.from({length: 12}, () => ({ tasks: [], notes: '' }));
+                    if (g.monthTasks) g.monthsData[0].tasks = g.monthTasks;
+                    if (g.notes) g.monthsData[0].notes = g.notes;
+                }
+            });
+            return goals;
+        }
+        function initHabits(habits) {
+            return habits.map(h => {
+                if(!h.history) h.history = Array(30).fill(null);
+                if(h.streak > 0) { for(let i=0; i<h.streak && i<30; i++) h.history[i] = true; }
+                return h;
+            });
+        }
+
+        let goalsData = initMonths(JSON.parse(localStorage.getItem('sputnik_goals_v20')) || defaultGoals);
+        let habitsData = initHabits(JSON.parse(localStorage.getItem('sputnik_habits_v20')) || [
+            { id: 'h1', title: 'Знакомства', totalDays: 12, bestStreak: 3, today: false },
+            { id: 'h2', title: 'Холодный душ', totalDays: 45, bestStreak: 12, today: true },
+            { id: 'h3', title: 'Медитация', totalDays: 150, bestStreak: 40, today: true },
+            { id: 'h9', title: 'Без курения', totalDays: 90, bestStreak: 90, today: true }
+        ]);
+        let dreamsData = JSON.parse(localStorage.getItem('sputnik_dreams_v20')) || [
+            { id: 'd1', title: 'Свадьба на Санторини', desc: 'Белое платье, закат.', img: 'https://images.unsplash.com/photo-1515934751635-c81c6bc9a2d8?q=80&w=800' }
+        ];
+        let pathData = JSON.parse(localStorage.getItem('sputnik_path_v20')) || { 
+            30: "Фундамент.", 50: "Империя. Владелец экосистемы. Девелопмент отелей. Свой банк."
+        };
+        let chatData = JSON.parse(localStorage.getItem('sputnik_chat_v20')) || [{role: 'ai', text: 'Привет! Я Кортана.'}];
+
+        let geminiKey = localStorage.getItem('gemini_api_key') || '';
+        let openaiKey = localStorage.getItem('openai_api_key') || '';
+        let customUrl = localStorage.getItem('custom_ai_url') || '';
+        let customKey = localStorage.getItem('custom_ai_key') || '';
+        let currentProvider = localStorage.getItem('ai_provider') || 'gemini';
+
+        function saveData() { 
+            localStorage.setItem('sputnik_goals_v20', JSON.stringify(goalsData)); 
+            localStorage.setItem('sputnik_habits_v20', JSON.stringify(habitsData)); 
+            localStorage.setItem('sputnik_dreams_v20', JSON.stringify(dreamsData)); 
+            localStorage.setItem('sputnik_path_v20', JSON.stringify(pathData)); 
+            localStorage.setItem('sputnik_chat_v20', JSON.stringify(chatData)); 
+        }
+
+        // --- STATE ---
+        let currentMonthIndex = new Date().getMonth();
+        let displayMonthIndex = currentMonthIndex;
+        let currentGoalId = null; let isGoalEditMode = false;
+        let editHabitIdx = null; let currentPathAge = null; let currentDreamId = null;
+
+        // --- RENDER ---
+        function switchTab(tabId) {
+            const theme = themes[tabId];
+            document.getElementById('bg-image').style.backgroundImage = `url(${theme.bg})`;
+            document.getElementById('bg-overlay').className = `fixed inset-0 transition-colors duration-1000 -z-10 backdrop-blur-[2px] ${theme.overlay}`;
+            document.querySelectorAll('.nav-btn').forEach(btn => { btn.classList.remove('bg-white', 'shadow-xl', 'scale-110', 'text-slate-900'); btn.classList.add('text-white/80'); });
+            document.getElementById(`btn-${tabId}`)?.classList.add('bg-white', 'shadow-xl', 'scale-110', 'text-slate-900');
+            const container = document.getElementById('content-area');
+            container.innerHTML = '';
+            document.getElementById('page-title').innerText = { goals: 'Цели 2026', schedule: 'Расписание', habits: 'Привычки', path: 'Таков Путь', dreams: 'Dream Board', cortana: 'Cortana AI' }[tabId];
+
+            if (tabId === 'goals') renderGoalsList(container);
+            else if (tabId === 'schedule') renderSchedule(container);
+            else if (tabId === 'habits') renderHabits(container);
+            else if (tabId === 'path') renderPath(container);
+            else if (tabId === 'dreams') renderDreams(container);
+            else if (tabId === 'cortana') renderCortana(container);
+            lucide.createIcons();
+        }
+
+        function calculateProgress(tasks) { if (!tasks || tasks.length === 0) return 0; return Math.round((tasks.filter(t => t.completed).length / tasks.length) * 100); }
+        function getYearProgress(goal) { let total = 0; const c = new Date().getMonth() + 1; for(let i=0; i < c; i++) total += calculateProgress(goal.monthsData[i].tasks); return Math.round(total / c); }
+
+        // 1. GOALS & ANALYTICS
+        function renderGoalsList(container) {
+            let html = `<div class="h-full flex flex-col overflow-y-auto pr-2 pb-40 animate-fade-in custom-scroll"><div class="space-y-4 pt-4">`;
+            goalsData.forEach(g => {
+                const prog = calculateProgress(g.monthsData[currentMonthIndex].tasks);
+                html += `<div onclick="openGoalModal('${g.id}')" class="cyber-card-vertical p-5 cursor-pointer group flex flex-col justify-between min-h-[140px]"><div class="progress-fill ${g.bg}" style="width:${prog}%"></div><div class="flex justify-between items-start"><div class="flex items-center gap-4"><h3 class="text-2xl font-black text-slate-800 uppercase">${g.title}</h3><span class="text-xs font-bold px-2 py-1 rounded bg-white/50 text-slate-600 backdrop-blur-sm border border-white/50">${prog}%</span></div><div class="p-2 rounded-full bg-white/50 backdrop-blur-md shadow-sm ${g.color}"><i data-lucide="${g.icon}" class="w-6 h-6"></i></div></div><div class="mt-4 flex items-end justify-between"><div class="text-sm text-slate-600 font-medium line-clamp-1 max-w-[80%]"><span class="text-xs uppercase text-slate-400 mr-2 font-bold">2026:</span> ${g.yearTarget}</div><i data-lucide="arrow-right" class="w-5 h-5 text-slate-400 group-hover:text-indigo-600 transition-colors"></i></div></div>`;
+            });
+            // HUGE MARGIN TOP
+            html += `<div class="mt-48 mb-40 p-6 glass-panel rounded-3xl border border-white/50 bg-white/40"><h3 class="text-xl font-bold text-slate-800 mb-6 flex items-center gap-2"><i data-lucide="pie-chart" class="w-5 h-5 text-indigo-500"></i> Аналитика</h3><div class="charts-scene"><div class="chart-wrapper year-2024"><canvas id="chart2024"></canvas></div><div class="chart-wrapper year-2026"><canvas id="chart2026"></canvas></div><div class="chart-wrapper year-2025"><canvas id="chart2025"></canvas></div></div></div></div>`;
+            container.innerHTML = html;
+            setTimeout(() => {
+                ['2024', '2025', '2026'].forEach(y => {
+                    const ctx = document.getElementById('chart'+y);
+                    if(ctx) {
+                        let data=[], color='';
+                        if(y==='2024'){data=goalsData.map(g=>g.history.val2024);color='rgba(148,163,184,0.6)';}
+                        if(y==='2025'){data=goalsData.map(g=>g.history.val2025);color='rgba(99,102,241,0.6)';}
+                        if(y==='2026'){data=goalsData.map(g=>getYearProgress(g));color='rgba(16,185,129,0.7)';}
+                        new Chart(ctx, { type: 'radar', data: { labels: goalsData.map(g=>g.title), datasets: [{ label: y, data, backgroundColor: color, borderColor: color.replace('0.6','1').replace('0.7','1'), borderWidth: 2, pointRadius: 3 }] }, options: { scales: { r: { min: 0, max: 100, ticks: { display: false }, grid: { color: 'rgba(0,0,0,0.05)' }, pointLabels: { display: false } } }, plugins: { legend: { display: false } }, maintainAspectRatio: false } });
+                    }
+                });
+            }, 100);
+        }
+
+        // 2. SCHEDULE
+        function renderSchedule(container) {
+            container.innerHTML = `<div class="w-full h-full animate-fade-in p-0 flex flex-col -mt-4 pb-20"><div class="w-full h-full relative"><iframe src="https://calendar.google.com/calendar/embed?src=primary&ctz=Europe%2FMoscow&mode=WEEK" style="border:0" width="100%" height="100%" frameborder="0" scrolling="no"></iframe><div class="absolute bottom-6 right-6"><a href="https://calendar.google.com/calendar/r" target="_blank" class="bg-indigo-600 text-white px-6 py-3 rounded-xl font-bold shadow-lg hover:bg-indigo-700 flex items-center gap-2"><i data-lucide="external-link" class="w-4 h-4"></i> Полный календарь</a></div></div></div>`;
+        }
+
+        // 3. HABITS
+        function renderHabits(container) {
+            let html = `<div class="h-full overflow-y-auto pr-2 pb-20 animate-fade-in custom-scroll"><div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">`;
+            habitsData.forEach((h, idx) => {
+                let gridHtml = '';
+                if(!h.history) h.history = Array(30).fill(null);
+                h.history.forEach(status => {
+                    const colorClass = status === true ? 'done' : (status === false ? 'missed' : 'empty');
+                    gridHtml += `<div class="habit-cell ${colorClass}"></div>`;
+                });
+                html += `<div class="glass-panel p-5 rounded-2xl hover:bg-white/90 transition-colors relative group"><div class="flex justify-between items-start mb-2"><h4 class="font-bold text-slate-800 text-lg leading-tight w-2/3">${h.title}</h4><button onclick="openHabitModal(${idx})" class="text-slate-400 hover:text-indigo-600"><i data-lucide="settings-2" class="w-5 h-5"></i></button></div><div class="habit-grid mb-4">${gridHtml}</div><div class="flex items-center gap-3 justify-between"><div class="text-xs font-bold text-slate-500">Streak: ${h.streak} / Best: ${h.bestStreak}</div><div onclick="toggleHabitToday(${idx})" class="check-btn ${h.today ? 'checked' : ''}"><i data-lucide="check" class="w-6 h-6"></i></div></div></div>`;
+            });
+            html += `<button onclick="addHabit()" class="glass-panel p-5 rounded-2xl border-2 border-dashed border-slate-300 flex flex-col items-center justify-center text-slate-400 hover:text-indigo-600 hover:border-indigo-400 transition-all cursor-pointer min-h-[180px]"><i data-lucide="plus" class="w-10 h-10 mb-2"></i><span class="font-bold">Добавить привычку</span></button></div></div>`;
+            container.innerHTML = html;
+        }
+
+        // 4. PATH
+        function renderPath(container) {
+            let html = `<div class="h-full overflow-y-auto pr-2 pb-20 animate-fade-in custom-scroll flex flex-col items-center"><div class="relative w-full max-w-4xl"><div class="absolute left-8 top-0 bottom-0 w-1 bg-gradient-to-b from-blue-500 to-purple-600 opacity-30"></div>`;
+            [30, 35, 40, 45, 50].forEach(age => {
+                const data = pathData[age] || "Напиши свой путь...";
+                html += `<div class="relative pl-24 py-6 group"><div class="absolute left-2 top-6 w-14 h-14 bg-white rounded-2xl shadow-lg border-2 border-blue-100 flex items-center justify-center font-black text-2xl text-blue-600 z-10 hover:scale-110 cursor-pointer" onclick="openPathModal(${age})">${age}</div><div class="glass-panel p-6 rounded-3xl border border-white/60 hover:bg-white/80 transition-colors cursor-pointer" onclick="openPathModal(${age})"><div class="line-clamp-3 text-slate-700 overflow-hidden" style="max-height:80px">${data}</div></div></div>`;
+            });
+            html += `</div></div>`;
+            container.innerHTML = html;
+        }
+
+        // 5. DREAMS
+        function renderDreams(container) {
+            let html = `<div class="h-full overflow-y-auto pr-2 pb-20 animate-fade-in custom-scroll"><div class="dream-grid">`;
+            dreamsData.forEach(d => {
+                html += `<div onclick="openDreamModal('${d.id}')" class="dream-item group cursor-pointer bg-slate-200"><img src="${d.img}" class="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"><div class="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent flex flex-col justify-end p-6"><span class="text-white font-bold text-xl drop-shadow-md">${d.title}</span><span class="text-white/80 text-xs mt-1 opacity-0 group-hover:opacity-100 transition-opacity line-clamp-2">${d.desc}</span></div></div>`;
+            });
+            html += `<div onclick="addDream()" class="dream-item border-2 border-dashed border-slate-400 flex flex-col items-center justify-center text-slate-500 hover:bg-white/40 cursor-pointer hover:text-indigo-600 hover:border-indigo-400 transition-all"><i data-lucide="plus" class="w-10 h-10 mb-2"></i><span class="font-bold">Добавить</span></div></div></div>`;
+            container.innerHTML = html;
+        }
+
+        // 6. CORTANA CHAT
+        function renderCortana(container) {
+            let html = `<div class="h-full flex flex-col glass-panel rounded-3xl overflow-hidden pb-4 relative">
+                <button onclick="document.getElementById('ai-settings-modal').classList.remove('hidden')" class="absolute top-4 right-4 p-2 text-slate-400 hover:text-indigo-600 z-10"><i data-lucide="settings" class="w-5 h-5"></i></button>
+                <div class="flex-1 p-6 overflow-y-auto" id="chat-box">`;
+            chatData.forEach(msg => { html += `<div class="flex ${msg.role==='user'?'justify-end':'justify-start'} mb-4"><div class="${msg.role==='user'?'user-message':'ai-message'}">${marked.parse(msg.text)}</div></div>`; });
+            html += `</div><div class="p-4 bg-white/60 border-t border-white/50 flex gap-2"><button onclick="startVoice()" class="p-3 rounded-xl bg-purple-100 text-purple-600 hover:bg-purple-200"><i data-lucide="mic" class="w-6 h-6"></i></button><input id="chat-input" class="flex-1 bg-white border border-purple-100 rounded-xl px-4 focus:outline-none" placeholder="Сообщение..." onkeydown="if(event.key==='Enter') sendChat()"><button onclick="sendChat()" class="p-3 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700"><i data-lucide="send" class="w-6 h-6"></i></button></div></div>`;
+            container.innerHTML = html;
+            setTimeout(() => { const box = document.getElementById('chat-box'); if(box) box.scrollTop = box.scrollHeight; }, 100);
+        }
+
+        async function sendChat() {
+            const input = document.getElementById('chat-input');
+            const text = input.value.trim();
+            if(!text) return;
+            chatData.push({role:'user', text}); input.value=''; renderCortana(document.getElementById('content-area')); saveData();
+            const chatBox = document.getElementById('chat-box');
+            chatBox.innerHTML += `<div class="flex justify-start mb-4"><div class="ai-message typing-indicator"><span></span><span></span><span></span></div></div>`;
+            chatBox.scrollTop = chatBox.scrollHeight;
+            try {
+                let reply = "";
+                const context = `Ты Cortana, лайф-коуч.`; 
+                if (currentProvider === 'gemini') {
+                    if(!geminiKey) throw new Error("Нет ключа Gemini");
+                    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${geminiKey}`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: context + "\n\n" + text }] }] }) });
+                    const d = await r.json(); reply = d.candidates?.[0]?.content?.parts?.[0]?.text || "Ошибка";
+                } else if(currentProvider === 'openai' || currentProvider === 'custom') {
+                    const url = currentProvider === 'openai' ? 'https://api.openai.com/v1/chat/completions' : customUrl;
+                    const key = currentProvider === 'openai' ? openaiKey : customKey;
+                    if(!url || !key) throw new Error("Нет URL/Ключа");
+                    const r = await fetch(url, { method: 'POST', headers: {'Content-Type': 'application/json', 'Authorization': `Bearer ${key}`}, body: JSON.stringify({ model: currentProvider==='openai'?"gpt-3.5-turbo":"local", messages: [{role:"system",content:context},{role:"user",content:text}] }) });
+                    const d = await r.json(); reply = d.choices?.[0]?.message?.content || "Ошибка";
+                }
+                chatBox.lastElementChild.remove(); chatData.push({role:'ai', text: reply}); saveData(); renderCortana(document.getElementById('content-area'));
+            } catch(e) { chatBox.lastElementChild.remove(); chatData.push({role:'ai', text: 'Ошибка: '+e.message}); saveData(); renderCortana(document.getElementById('content-area')); }
+        }
+        function startVoice(){const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(R){const r=new R();r.lang='ru-RU';r.start();r.onresult=e=>document.getElementById('chat-input').value=e.results[0][0].transcript;}else alert("Нет поддержки");}
+
+        // --- OTHER ACTIONS ---
+        function toggleHabitToday(idx) { habitsData[idx].today=!habitsData[idx].today; if(habitsData[idx].history) habitsData[idx].history[29]=habitsData[idx].today; if(habitsData[idx].today){habitsData[idx].totalDays++;habitsData[idx].streak++;}else{habitsData[idx].streak=Math.max(0,habitsData[idx].streak-1);} saveData(); switchTab('habits'); }
+        function openHabitModal(idx) { editHabitIdx=idx; const h=habitsData[idx]; document.getElementById('habit-title').value=h.title; const g=document.getElementById('habit-history-editor'); g.innerHTML=''; if(h.history) h.history.forEach((s,i)=>{const c=s===true?'bg-green-500':(s===false?'bg-red-500':'bg-slate-200');g.innerHTML+=`<div onclick="toggleHistoryDay(${i})" class="w-6 h-6 rounded ${c} cursor-pointer hover:opacity-80"></div>`}); document.getElementById('habit-modal').classList.remove('hidden'); document.getElementById('habit-modal').classList.add('flex'); }
+        function toggleHistoryDay(i) { let c=habitsData[editHabitIdx].history[i]; habitsData[editHabitIdx].history[i]=c===null?true:(c===true?false:null); openHabitModal(editHabitIdx); }
+        function saveHabitEdit() { if(editHabitIdx!==null){habitsData[editHabitIdx].title=document.getElementById('habit-title').value;}else{habitsData.push({id:'h'+Date.now(),title:document.getElementById('habit-title').value,totalDays:0,bestStreak:0,streak:0,today:false,history:Array(30).fill(null)});} saveData(); closeHabitModal(); switchTab('habits'); }
+        function addHabit() { editHabitIdx=null; document.getElementById('habit-title').value=''; document.getElementById('habit-history-editor').innerHTML=''; document.getElementById('habit-modal').classList.remove('hidden'); document.getElementById('habit-modal').classList.add('flex'); }
+        function deleteHabit() { if(editHabitIdx!==null){ habitsData.splice(editHabitIdx, 1); saveData(); closeHabitModal(); switchTab('habits');} }
+        function closeHabitModal() { document.getElementById('habit-modal').classList.add('hidden'); document.getElementById('habit-modal').classList.remove('flex'); }
+        function openPathModal(age) { currentPathAge=age; document.getElementById('path-modal-title').innerText=`Путь: ${age} лет`; document.getElementById('path-editor').innerHTML=pathData[age]||''; document.getElementById('path-modal').classList.remove('hidden'); document.getElementById('path-modal').classList.add('flex'); }
+        function savePathData() { pathData[currentPathAge]=document.getElementById('path-editor').innerHTML; saveData(); closePathModal(); switchTab('path'); }
+        function insertPathImage() { const u=prompt("URL:"); if(u)document.execCommand('insertImage',false,u); }
+        function closePathModal() { document.getElementById('path-modal').classList.add('hidden'); document.getElementById('path-modal').classList.remove('flex'); }
+        function openDreamModal(id){currentDreamId=id;const d=dreamsData.find(x=>x.id===id);document.getElementById('dream-title').value=d.title;document.getElementById('dream-desc').value=d.desc;document.getElementById('dream-img').value=d.img;document.getElementById('dream-modal').classList.remove('hidden');document.getElementById('dream-modal').classList.add('flex');}
+        function saveDream(){const idx=dreamsData.findIndex(x=>x.id===currentDreamId);if(idx!==-1){dreamsData[idx].title=document.getElementById('dream-title').value;dreamsData[idx].desc=document.getElementById('dream-desc').value;dreamsData[idx].img=document.getElementById('dream-img').value;saveData();switchTab('dreams');closeDreamModal();}}
+        function addDream(){const id='d'+Date.now();dreamsData.push({id,title:'New',desc:'',img:''});saveData();openDreamModal(id);}
+        function deleteDream(){dreamsData=dreamsData.filter(x=>x.id!==currentDreamId);saveData();switchTab('dreams');closeDreamModal();}
+        function closeDreamModal(){document.getElementById('dream-modal').classList.add('hidden');document.getElementById('dream-modal').classList.remove('flex');}
+        
+        // Goals
+        function openGoalModal(id) { currentGoalId = id; isGoalEditMode = false; displayMonthIndex = currentMonthIndex; renderGoalModalBody(); document.getElementById('goal-modal').classList.remove('hidden'); document.getElementById('goal-modal').classList.add('flex'); lucide.createIcons(); }
+        function changeMonth(delta) { if(isGoalEditMode) saveGoalChanges(); displayMonthIndex += delta; if(displayMonthIndex>11) displayMonthIndex=0; if(displayMonthIndex<0) displayMonthIndex=11; renderGoalModalBody(); }
+        function toggleGoalEdit() { isGoalEditMode = !isGoalEditMode; renderGoalModalBody(); if(!isGoalEditMode) saveGoalChanges(); }
+        function saveGoalChanges() {
+            const gIndex = goalsData.findIndex(x => x.id === currentGoalId);
+            if(gIndex === -1) return;
+            if(document.getElementById('inp-year')) goalsData[gIndex].yearTarget = document.getElementById('inp-year').value;
+            if(document.getElementById('inp-notes')) goalsData[gIndex].monthsData[displayMonthIndex].notes = document.getElementById('inp-notes').value;
+            if(document.getElementById('inp-tasks')) {
+                const lines = document.getElementById('inp-tasks').value.split('\n').filter(l => l.trim());
+                goalsData[gIndex].monthsData[displayMonthIndex].tasks = lines.map(t => {
+                    const existing = goalsData[gIndex].monthsData[displayMonthIndex].tasks.find(old => old.title === t);
+                    return { title: t, completed: existing ? existing.completed : false };
+                });
+            }
+            saveData(); renderGoalsList(document.getElementById('content-area'));
+        }
+        function renderGoalModalBody() {
+            const g = goalsData.find(x => x.id === currentGoalId);
+            const m = g.monthsData[displayMonthIndex];
+            const btn = document.getElementById('modal-edit-btn');
+            document.getElementById('modal-title-input').value = g.title;
+            document.getElementById('modal-month-display').innerText = monthNames[displayMonthIndex];
+            document.getElementById('modal-icon-container').innerHTML = `<i data-lucide="${g.icon}" class="w-8 h-8 ${g.color}"></i>`;
+            document.getElementById('modal-icon-container').className = `p-4 rounded-2xl bg-white border border-slate-200 shadow-md transition-all ${g.color.replace('text-', 'border-').replace('700', '100')}`;
+            btn.innerHTML = isGoalEditMode ? `<i data-lucide="save" class="w-5 h-5"></i>` : `<i data-lucide="edit-2" class="w-5 h-5"></i>`;
+            const body = document.getElementById('modal-body');
+            if(isGoalEditMode) {
+                body.innerHTML = `<div class="space-y-6 animate-fade-in"><div><label class="text-xs font-bold text-indigo-900">Глобальная цель</label><textarea id="inp-year" class="edit-input h-20">${g.yearTarget}</textarea></div><div><label class="text-xs font-bold text-slate-500">Задачи (${monthNames[displayMonthIndex]})</label><textarea id="inp-tasks" class="edit-input h-40 font-mono text-sm">${m.tasks.map(t=>t.title).join('\n')}</textarea></div><div><label class="text-xs font-bold text-yellow-800">Заметки</label><textarea id="inp-notes" class="edit-input h-32">${m.notes || ''}</textarea></div></div>`;
+            } else {
+                const tasksHtml = m.tasks.length ? m.tasks.map((t,i) => `<div class="flex items-start gap-4 p-4 rounded-xl bg-slate-50 hover:bg-white border border-slate-100 cursor-pointer" onclick="toggleTaskModal(${i})"><input type="checkbox" class="custom-checkbox mt-0.5" ${t.completed?'checked':''} readonly><span class="text-sm ${t.completed?'text-slate-400 line-through':'text-slate-700'}">${t.title}</span></div>`).join('') : '<p class="text-slate-400 italic">Нет задач</p>';
+                body.innerHTML = `<div class="mb-6 p-6 rounded-2xl bg-indigo-50 border border-indigo-100"><h4 class="font-bold text-indigo-900 text-xs uppercase mb-1">Глобальная цель</h4><p class="text-indigo-900 font-semibold text-xl">${g.yearTarget}</p></div><div class="p-6 rounded-3xl bg-white border border-slate-200 shadow-sm mb-6 relative overflow-hidden"><div class="absolute top-0 left-0 h-1.5 bg-indigo-500 transition-all duration-700" style="width:${calculateProgress(m.tasks)}%"></div><div class="space-y-3 pt-4">${tasksHtml}</div></div><div class="p-6 rounded-2xl bg-yellow-50 border border-yellow-100"><p class="text-sm text-slate-700 font-medium whitespace-pre-wrap">${m.notes || 'Нет заметок'}</p></div>`;
+            }
+            lucide.createIcons();
+        }
+        function toggleTaskModal(idx) { if(isGoalEditMode) return; const g = goalsData.find(x => x.id === currentGoalId); g.monthsData[displayMonthIndex].tasks[idx].completed = !g.monthsData[displayMonthIndex].tasks[idx].completed; saveData(); renderGoalModalBody(); renderGoalsList(document.getElementById('content-area')); }
+        function closeGoalModal() { if(isGoalEditMode) saveGoalChanges(); document.getElementById('goal-modal').classList.add('hidden'); document.getElementById('goal-modal').classList.remove('flex'); }
+
+        // AI Modal logic
+        function toggleAIInputs(){ const p = document.getElementById('ai-provider').value; document.querySelectorAll('.provider-settings').forEach(el=>el.classList.add('hidden')); document.getElementById(`settings-${p}`).classList.remove('hidden'); }
+        function saveAiSettings(){ currentProvider=document.getElementById('ai-provider').value; geminiKey=document.getElementById('gemini-api-key').value; openaiKey=document.getElementById('openai-api-key').value; customUrl=document.getElementById('custom-url').value; customKey=document.getElementById('custom-key').value; localStorage.setItem('ai_provider', currentProvider); localStorage.setItem('gemini_api_key', geminiKey); localStorage.setItem('openai_api_key', openaiKey); localStorage.setItem('custom_ai_url', customUrl); localStorage.setItem('custom_ai_key', customKey); document.getElementById('ai-settings-modal').classList.add('hidden'); }
+
+        document.addEventListener('DOMContentLoaded', () => switchTab('goals'));
+    </script>
+</body>
+</html>

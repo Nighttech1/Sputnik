@@ -1,0 +1,194 @@
+.stats-rail {
+  width: min(280px, 100%);
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  position: relative;
+  z-index: 6;
+  background: rgba(10, 22, 34, 0.97);
+}
+
+.stats-panel {
+  padding: 12px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--glow);
+}
+
+.stats-panel__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.stats-panel__edit {
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--cyan);
+}
+
+.tactical-log__editor {
+  width: 100%;
+  min-height: 140px;
+  padding: 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: rgba(1, 11, 20, 0.55);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 12px;
+  resize: vertical;
+}
+
+.stats-panel__title {
+  margin: 0 0 10px;
+  font-size: 11px;
+  color: var(--cyan);
+  letter-spacing: 0.16em;
+}
+
+.tactical-log {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 140px;
+  overflow: auto;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--muted);
+}
+
+.tactical-log__t {
+  color: var(--cyan);
+  margin-right: 6px;
+}
+
+.tactical-log__who {
+  margin-right: 6px;
+  font-weight: 600;
+}
+
+.tactical-log__who--ai {
+  color: var(--green);
+}
+.tactical-log__who--user {
+  color: var(--text);
+}
+.tactical-log__who--sys,
+.tactical-log__who--sync {
+  color: var(--cyan);
+}
+
+.chart-block {
+  margin-top: 14px;
+}
+
+.chart-block__label {
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+
+.donut {
+  position: relative;
+  width: 120px;
+  height: 120px;
+  margin: 0 auto;
+}
+
+.donut__track {
+  fill: none;
+  stroke: rgba(0, 229, 255, 0.15);
+  stroke-width: 8;
+}
+
+.donut__ring {
+  fill: none;
+  stroke: var(--cyan);
+  stroke-width: 8;
+  stroke-linecap: round;
+  transform: rotate(-90deg);
+  transform-origin: 60px 60px;
+  filter: drop-shadow(0 0 6px var(--cyan));
+  transition: stroke-dashoffset 600ms ease;
+}
+
+.donut__inner {
+  fill: none;
+  stroke: rgba(0, 255, 136, 0.25);
+  stroke-width: 2;
+}
+
+.donut__value {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--text);
+  text-shadow: 0 0 12px var(--cyan);
+}
+
+.velocity__grid {
+  stroke: rgba(0, 229, 255, 0.12);
+  stroke-width: 1;
+}
+
+.velocity__line {
+  fill: none;
+  stroke: var(--cyan);
+  stroke-width: 2;
+  filter: drop-shadow(0 0 4px var(--cyan));
+}
+
+.velocity__dot {
+  fill: var(--cyan);
+  filter: drop-shadow(0 0 4px var(--cyan));
+}
+
+.bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  height: 100px;
+}
+
+.bars__col {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-size: 9px;
+  color: var(--muted);
+  letter-spacing: 0.06em;
+}
+
+.bars__track {
+  width: 100%;
+  height: 80px;
+  display: flex;
+  align-items: flex-end;
+  background: rgba(0, 229, 255, 0.06);
+  border-radius: 2px 2px 0 0;
+}
+
+.bars__fill {
+  width: 100%;
+  border-radius: 2px 2px 0 0;
+  background: linear-gradient(180deg, var(--green), #0088cc);
+  box-shadow: 0 0 10px rgba(0, 229, 255, 0.35);
+  transition: height 500ms ease;
+}

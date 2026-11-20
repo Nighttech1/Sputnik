@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <base href="/">
+  <meta charset="UTF-8">
+  <meta content="width=device-width, initial-scale=1.0" name="viewport">
+  <meta name="theme-color" content="#050505">
+  <meta name="apple-mobile-web-app-title" content="Sputnik Life OS">
+  <title>Sputnik Life OS</title>
+  <link rel="manifest" href="manifest.json">
+  <!-- Icon: put app_icon_source.png (your icon with square bg), run web/remove_background_and_resize_icons.py -->
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon.png">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Orbitron:wght@400;500;600&display=swap" rel="stylesheet">
+</head>
+<body>
+  <script>
+    (function () {
+      const APP_TITLE = 'Sputnik Life OS';
+      const titleNode = document.querySelector('title');
+      const applyTitle = () => {
+        if (document.title !== APP_TITLE) {
+          document.title = APP_TITLE;
+        }
+        if (titleNode && titleNode.textContent !== APP_TITLE) {
+          titleNode.textContent = APP_TITLE;
+        }
+      };
+      applyTitle();
+      window.addEventListener('pageshow', applyTitle);
+      window.addEventListener('focus', applyTitle);
+      window.addEventListener('load', applyTitle);
+      window.addEventListener('hashchange', applyTitle);
+      window.addEventListener('popstate', applyTitle);
+      document.addEventListener('visibilitychange', applyTitle);
+      // Keep title stable even if runtime scripts attempt overwrite.
+      const observer = new MutationObserver(applyTitle);
+      observer.observe(document.head, { childList: true, subtree: true, characterData: true });
+      setInterval(applyTitle, 500);
+    })();
+  </script>
+  <script type="module" src="piper_tts_loader.js"></script>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>
