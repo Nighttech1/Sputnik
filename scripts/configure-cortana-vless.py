@@ -7,6 +7,7 @@ import sys
 import tempfile
 import time
 import uuid
+from zipfile import ZipFile
 from pathlib import Path
 from urllib.parse import parse_qsl, unquote, urlsplit
 
@@ -145,7 +146,8 @@ Environment=TELEGRAM_PROXY_URL={PROXY}
     stage = "install"
     bot_restarted = False
     try:
-        atomic(binary, Path(sys.argv[1]).read_bytes(), 0o755)
+        with ZipFile(sys.argv[1]) as archive:
+            atomic(binary, archive.read("xray"), 0o755)
         atomic(config_file, json.dumps(config).encode(), 0o600)
         atomic(service, unit.encode(), 0o644)
         stage = "configuration validation"

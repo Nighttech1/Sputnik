@@ -13,7 +13,7 @@ jobs:
   restore:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 7
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -52,14 +52,15 @@ jobs:
           esac
           curl -fsSL --max-time 60 --retry 2 "https://github.com/XTLS/Xray-core/releases/download/v26.11.9/$asset" -o "$run_dir/xray.zip"
           printf '%s  %s\n' "$digest" "$run_dir/xray.zip" | sha256sum --check --status
-          unzip -p "$run_dir/xray.zip" xray > "$run_dir/xray"
+          echo 'Verified Xray archive; transferring compressed package to VPS.'
           remote_dir=$(ssh -T -p 22 "${opts[@]}" "$target" 'umask 077; mktemp -d /tmp/sputnik-vless.XXXXXXXX')
           [[ "$remote_dir" =~ ^/tmp/sputnik-vless\.[A-Za-z0-9]+$ ]]
           cleanup() {
-            ssh -T -p 22 "${opts[@]}" "$target" "rm -f '$remote_dir/xray' '$remote_dir/configure-cortana-vless.py'; rmdir '$remote_dir'" || true
+            ssh -T -p 22 "${opts[@]}" "$target" "rm -f '$remote_dir/xray.zip' '$remote_dir/configure-cortana-vless.py'; rmdir '$remote_dir'" || true
             rm -rf -- "$run_dir"
           }
           trap cleanup EXIT
-          scp -P 22 "${opts[@]}" "$run_dir/xray" scripts/configure-cortana-vless.py "$target:$remote_dir/"
+          scp -P 22 "${opts[@]}" "$run_dir/xray.zip" scripts/configure-cortana-vless.py "$target:$remote_dir/"
+          echo 'Package transferred; checking the Telegram connection from the VPS.'
           printf '%s\n' "$VLESS_LINK" | ssh -T -p 22 "${opts[@]}" "$target" \
-            "if [ \$(id -u) = 0 ]; then python3 '$remote_dir/configure-cortana-vless.py' '$remote_dir/xray'; else sudo -n python3 '$remote_dir/configure-cortana-vless.py' '$remote_dir/xray'; fi"
+            "if [ \$(id -u) = 0 ]; then python3 '$remote_dir/configure-cortana-vless.py' '$remote_dir/xray.zip'; else sudo -n python3 '$remote_dir/configure-cortana-vless.py' '$remote_dir/xray.zip'; fi"
