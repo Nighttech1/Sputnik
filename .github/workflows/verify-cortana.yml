@@ -29,11 +29,35 @@ jobs:
           ssh -T -p 22 -i "$tmp_dir/key" -o IdentitiesOnly=yes -o BatchMode=yes \
             -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$tmp_dir/known_hosts" \
             -o ConnectTimeout=15 "$VPS_USER@$VPS_HOST" 'if [ "$(id -u)" = 0 ]; then
-              runuser -u sputnik -- bash -c "cd /opt/sputnik && CORTANA_CHECKPOINT_DB=:memory: /opt/sputnik/bot-venv/bin/python -";
+              cd /opt/sputnik && /opt/sputnik/bot-venv/bin/python -;
             else
-              sudo -n -u sputnik bash -c "cd /opt/sputnik && CORTANA_CHECKPOINT_DB=:memory: /opt/sputnik/bot-venv/bin/python -";
+              sudo -n bash -c "cd /opt/sputnik && /opt/sputnik/bot-venv/bin/python -";
             fi' <<'PY'
+          import os
+          import pwd
+          import subprocess
+
+          pid = subprocess.check_output(
+              ["systemctl", "show", "-p", "MainPID", "--value", "cortana-bot.service"], text=True
+          ).strip()
+          if not pid.isdecimal() or int(pid) < 2:
+              raise SystemExit("Cortana service has no running process.")
+          user = pwd.getpwnam("sputnik")
+          with open(f"/proc/{pid}/environ", "rb") as process_env:
+              pairs = process_env.read().split(b"\\0")
+          for pair in pairs:
+              key, _, value = pair.partition(b"=")
+              if key in {b"TELEGRAM_PROXY_URL", b"TELEGRAM_BOT_TOKEN", b"TELEGRAM_BRIEF_CHAT_ID",
+                         b"OPENAI_API_KEY", b"CORTANA_TTS_ENABLED", b"SPUTNIK_API_URL",
+                         b"SPUTNIK_API_PASSWORD"}:
+                  os.environ[os.fsdecode(key)] = os.fsdecode(value)
+          os.initgroups(user.pw_name, user.pw_gid)
+          os.setgid(user.pw_gid)
+          os.setuid(user.pw_uid)
+          os.environ["CORTANA_CHECKPOINT_DB"] = ":memory:"
           from cortana_service.bot.main import dialog
+          print("Telegram proxy:", "configured" if os.getenv("TELEGRAM_PROXY_URL") else "missing")
+          print("Cortana API password:", "configured" if os.getenv("SPUTNIK_API_PASSWORD") else "missing")
           from cortana_service.clients.sputnik_api import SputnikApiClient, SputnikApiError
           from uuid import uuid4
           from datetime import datetime
