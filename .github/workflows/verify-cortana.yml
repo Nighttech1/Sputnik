@@ -54,7 +54,14 @@ jobs:
               active_state = subprocess.check_output(
                   ["systemctl", "show", "-p", "ActiveState", "--value", "cortana-bot.service"], text=True
               ).strip()
-              if active_state in {"inactive", "failed"}:
+              sub_state = subprocess.check_output(["systemctl", "show", "-p", "SubState", "--value", "cortana-bot.service"], text=True).strip()
+              result = subprocess.check_output(["systemctl", "show", "-p", "Result", "--value", "cortana-bot.service"], text=True).strip()
+              print("Cortana state:", active_state, sub_state, result, flush=True)
+              recent = "\n".join(journal.splitlines()[-60:])
+              markers = ("ModuleNotFoundError", "IndentationError", "SyntaxError", "RuntimeError",
+                         "TelegramNetworkError", "SIGTERM", "timed out", "Deactivated successfully", "Failed with result")
+              print("Recent bot markers:", ", ".join(m for m in markers if m in recent), flush=True)
+              if active_state in {"inactive", "failed"} or sub_state == "auto-restart":
                   subprocess.run(["systemctl", "start", "cortana-bot.service"], check=True)
                   pid = subprocess.check_output(
                       ["systemctl", "show", "-p", "MainPID", "--value", "cortana-bot.service"], text=True
