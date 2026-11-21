@@ -90,6 +90,7 @@ jobs:
           if checklist_plan.unavailable or not checklist_text or not registered:
               raise SystemExit("Checklist read, rendering, or callback registration failed.")
           print("Internal day card rendered. Checklist callback registered.")
+          print("Current day scheduled items:", len(checklist_plan.slots))
           print("Current day buttons:", "present" if checklist_buttons else "no events with buttons")
           print("Telegram proxy:", "configured" if os.getenv("TELEGRAM_PROXY_URL") else "missing")
           print("Cortana API password:", "configured" if os.getenv("SPUTNIK_API_PASSWORD") else "missing")
