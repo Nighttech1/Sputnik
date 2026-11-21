@@ -184,9 +184,9 @@ def main() -> None:
         else:
             raise ValueError("API принимает неверный пароль. Сначала настрой защиту рабочего сервера.")
         if args.command == "day":
-            print(read_day_plan(api, args.day).brief())
+            print(read_day_plan(api, args.day, include_google=False).brief())
         elif args.command == "next":
-            print(read_day_plan(api, now.date()).next_step(now))
+            print(read_day_plan(api, now.date(), include_google=False).next_step(now))
         elif args.command == "events":
             rows = [
                 {"id": event["id"], "title": event.get("title"), "start": event["start"], "end": event.get("end")}

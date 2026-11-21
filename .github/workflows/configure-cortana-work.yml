@@ -1,0 +1,43 @@
+name: Configure Sputnik Cortana Work
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: sputnik-cortana-production
+  cancel-in-progress: false
+jobs:
+  work:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Publish authenticated Work gateway
+        shell: bash
+        env:
+          VPS_HOST: ${{ secrets.INFINITYS_DOOR_VPS_HOST }}
+          VPS_USER: ${{ secrets.INFINITYS_DOOR_VPS_USER }}
+          VPS_KEY: ${{ secrets.INFINITYS_DOOR_VPS_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.BM_VPS_KNOWN_HOSTS }}
+          WORK_TOKEN: ${{ secrets.CORTANA_WORK_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          : "${WORK_TOKEN:?Add the CORTANA_WORK_API_TOKEN repository secret}"
+          umask 077
+          run_dir=$(mktemp -d)
+          trap 'rm -rf -- "$run_dir"' EXIT
+          printf '%s\n' "$VPS_KEY" | tr -d '\r' > "$run_dir/key"
+          printf '%s\n' "$KNOWN_HOSTS" | tr -d '\r' > "$run_dir/known_hosts"
+          unset VPS_KEY KNOWN_HOSTS
+          target="$VPS_USER@$VPS_HOST"
+          opts=(-i "$run_dir/key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes
+                -o "UserKnownHostsFile=$run_dir/known_hosts" -o ConnectTimeout=20)
+          remote_dir=$(ssh -T -p 22 "${opts[@]}" "$target" 'umask 077; mktemp -d /tmp/sputnik-work.XXXXXXXX')
+          [[ "$remote_dir" =~ ^/tmp/sputnik-work\.[A-Za-z0-9]+$ ]]
+          scp -P 22 "${opts[@]}" scripts/publish-cortana-work.py cortana_service/work_gateway.py "$target:$remote_dir/"
+          printf '%s\n' "$WORK_TOKEN" | ssh -T -p 22 "${opts[@]}" "$target" \
+            "if [ \$(id -u) = 0 ]; then python3 '$remote_dir/publish-cortana-work.py' '$remote_dir/work_gateway.py'; else sudo -n python3 '$remote_dir/publish-cortana-work.py' '$remote_dir/work_gateway.py'; fi"
+          ssh -T -p 22 "${opts[@]}" "$target" "rm -f '$remote_dir/publish-cortana-work.py' '$remote_dir/work_gateway.py'; rmdir '$remote_dir'"

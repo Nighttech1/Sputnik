@@ -151,7 +151,7 @@ def _slot(raw: dict[str, Any], *, google: bool) -> Slot | None:
     )
 
 
-def read_day_plan(api: SputnikApiClient, day: date) -> DayPlan:
+def read_day_plan(api: SputnikApiClient, day: date, *, include_google: bool = True) -> DayPlan:
     from cortana_service.services.brief import extract_week_day_tasks
 
     start = datetime.combine(day, time(), MSK)
@@ -168,17 +168,18 @@ def read_day_plan(api: SputnikApiClient, day: date) -> DayPlan:
     except Exception as exc:
         logger.warning("Sputnik day plan unavailable (%s)", type(exc).__name__)
         unavailable.append("Спутник")
-    try:
-        events = api.list_gcal_events(
-            time_min=start.isoformat(), time_max=end.isoformat(),
-            calendar_id=get_gcal_calendar_id(),
-        )
-        slots.extend(
-            slot for raw in events if isinstance(raw, dict) and (slot := _slot(raw, google=True))
-        )
-    except Exception as exc:
-        logger.warning("Google Calendar unavailable (%s)", type(exc).__name__)
-        unavailable.append("Google Calendar")
+    if include_google:
+        try:
+            events = api.list_gcal_events(
+                time_min=start.isoformat(), time_max=end.isoformat(),
+                calendar_id=get_gcal_calendar_id(),
+            )
+            slots.extend(
+                slot for raw in events if isinstance(raw, dict) and (slot := _slot(raw, google=True))
+            )
+        except Exception as exc:
+            logger.warning("Google Calendar unavailable (%s)", type(exc).__name__)
+            unavailable.append("Google Calendar")
 
     assigned = {slot.task_id for slot in slots if slot.task_id}
     undated = [
