@@ -51,7 +51,16 @@ jobs:
               ["systemctl", "show", "-p", "MainPID", "--value", "cortana-bot.service"], text=True
           ).strip()
           if not pid.isdecimal() or int(pid) < 2:
-              raise SystemExit("Cortana service has no running process.")
+              active_state = subprocess.check_output(
+                  ["systemctl", "show", "-p", "ActiveState", "--value", "cortana-bot.service"], text=True
+              ).strip()
+              if active_state in {"inactive", "failed"}:
+                  subprocess.run(["systemctl", "start", "cortana-bot.service"], check=True)
+                  pid = subprocess.check_output(
+                      ["systemctl", "show", "-p", "MainPID", "--value", "cortana-bot.service"], text=True
+                  ).strip()
+              if not pid.isdecimal() or int(pid) < 2:
+                  raise SystemExit("Cortana service has no running process.")
           user = pwd.getpwnam("sputnik")
           with open(f"/proc/{pid}/environ", "rb") as process_env:
               pairs = process_env.read().split(b"\\0")
