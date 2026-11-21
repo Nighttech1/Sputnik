@@ -54,6 +54,8 @@ class Slot:
     done: bool = False
     task_id: str = ""
     checklist: list[str] = field(default_factory=list)
+    event_id: str = ""
+    project: str = ""
 
     def label(self) -> str:
         if self.all_day:
@@ -148,6 +150,7 @@ def _slot(raw: dict[str, Any], *, google: bool) -> Slot | None:
         done=not google and raw.get("status") == "done",
         task_id=str(raw.get("dayTaskId") or "") if not google else "",
         checklist=checklist,
+        event_id=str(raw.get("id") or "") if not google else "",
     )
 
 
@@ -161,10 +164,16 @@ def read_day_plan(api: SputnikApiClient, day: date, *, include_google: bool = Tr
     context: dict[str, Any] = {}
     try:
         context = api.get_context()
-        slots.extend(
-            slot for raw in (context.get("calendar_events") or [])
-            if isinstance(raw, dict) and (slot := _slot(raw, google=False))
-        )
+        spheres = {
+            str(sphere["id"]): str(sphere["name"])
+            for sphere in (context.get("objectives") or [])
+            if isinstance(sphere, dict) and sphere.get("id") and sphere.get("name")
+        }
+        for raw in context.get("calendar_events") or []:
+            slot = _slot(raw, google=False) if isinstance(raw, dict) else None
+            if slot:
+                slot.project = str(raw.get("projectName") or spheres.get(str(raw.get("sphereId")), ""))
+                slots.append(slot)
     except Exception as exc:
         logger.warning("Sputnik day plan unavailable (%s)", type(exc).__name__)
         unavailable.append("Спутник")

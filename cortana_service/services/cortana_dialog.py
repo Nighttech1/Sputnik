@@ -137,7 +137,7 @@ class CortanaDialog:
         next_step = wants_next_step(text)
         plan_day = requested_plan_day(text, now.date())
         if next_step or plan_day is not None:
-            plan = read_day_plan(self.api, plan_day or now.date())
+            plan = read_day_plan(self.api, plan_day or now.date(), include_google=False)
             reply = plan.next_step(now) if next_step else plan.brief()
             self.sessions.remember_dialog_turn(chat_id, user_text=text, assistant_text=reply)
             return {"type": "coaching", "text": reply}

@@ -3,12 +3,12 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 from aiogram import Bot, Dispatcher, F, Router
 from aiogram.client.session.aiohttp import AiohttpSession
-from aiogram.exceptions import TelegramNetworkError
+from aiogram.exceptions import TelegramBadRequest, TelegramNetworkError
 from aiogram.filters import Command, CommandStart
 from aiogram.types import BufferedInputFile, CallbackQuery, Message
 
@@ -40,13 +40,10 @@ from cortana_service.bot.keyboards import (
     proposal_keyboard,
 )
 from cortana_service.bot.routing import should_edit_pending
+from cortana_service.bot.schedule_checklist import load_schedule, render_schedule, set_completion
 from cortana_service.services.day_plan import requested_plan_day, wants_next_step
 from cortana_service.services.human_voice import MSK, speak_as_friend
-from cortana_service.services.brief import (
-    build_prompt_card,
-    build_schedule,
-    build_brief,
-)
+from cortana_service.services.brief import build_prompt_card
 from cortana_service.services.brief_scheduler import brief_scheduler_loop
 from cortana_service.services.cortana_dialog import CortanaDialog
 from cortana_service.bot.transport import split_message
@@ -63,6 +60,7 @@ from cortana_service.services.user_settings import (
 
 router = Router()
 dialog = CortanaDialog()
+_schedule_owner_chat = os.environ.get("TELEGRAM_BRIEF_CHAT_ID", "").strip()
 
 
 async def safe_answer(message: Message, text: str, **kwargs: object) -> None:
@@ -119,11 +117,10 @@ async def cmd_start(message: Message) -> None:
     )
     briefs_on = get_briefs_enabled()
     await message.answer(
-        "Привет. Я Cortana — боевая подруга, наставник и бережный психолог "
-        "по ощущениям, целям и дню.\n\n"
+        "Привет! Я Кортана. Помогу разобраться с планом на день.\n\n"
         "Кнопки внизу:\n"
         "• Бриф — задачи из Спутника на день\n"
-        "• Расписание — календарь на сегодня\n"
+        "• Расписание — твой чек-лист на сегодня\n"
         "• Сформировать расписание — сложить week/day задачи в GCal (с твоими ограничениями)\n"
         "• Промт — как я с тобой говорю\n"
         "• Портрет — твой психпортрет (загрузить / посмотреть)\n"
@@ -143,6 +140,8 @@ async def cmd_start(message: Message) -> None:
 def _persist_chat_id(chat_id: int | str) -> None:
     """Save chat id for BRIEF_CRON and ops."""
     cid = str(chat_id)
+    if not _schedule_owner_chat or cid != _schedule_owner_chat:
+        return
     os.environ["TELEGRAM_BRIEF_CHAT_ID"] = cid
     data_dir = Path(__file__).resolve().parents[1] / "data"
     data_dir.mkdir(parents=True, exist_ok=True)
@@ -165,23 +164,61 @@ def _persist_chat_id(chat_id: int | str) -> None:
     logger.info("Persisted TELEGRAM_BRIEF_CHAT_ID=%s", cid)
 
 
+def _can_open_schedule(message: Message, user_id: int) -> bool:
+    return (
+        message.chat.type == "private" and str(message.chat.id) == _schedule_owner_chat
+        and message.chat.id == user_id and _allowed(user_id)
+    )
+
+
 async def _send_menu_payload(message: Message, action: str) -> None:
-    menu = _menu()
     try:
-        if action == "brief":
-            text = await asyncio.to_thread(build_brief, dialog.api)
-        elif action == "schedule":
-            text = await asyncio.to_thread(build_schedule, dialog.api)
+        if action in ("brief", "schedule"):
+            if not message.from_user or not _can_open_schedule(message, message.from_user.id):
+                await message.answer("Этот календарь доступен в личном чате владельца.")
+                return
+            plan = await asyncio.to_thread(load_schedule, dialog.api)
+            text, keyboard = render_schedule(plan, brief=action == "brief")
+            await message.answer(text, reply_markup=keyboard)
         else:
-            text = build_prompt_card()
-        await safe_answer(message, text, reply_markup=menu)
-    except Exception:
-        logger.exception("menu action %s failed", action)
-        await safe_answer(
-            message,
-            "Не получилось собрать это сейчас. Нажми ещё раз через минуту.",
-            reply_markup=menu,
-        )
+            await safe_answer(message, build_prompt_card(), reply_markup=_menu())
+    except Exception as exc:
+        logger.warning("Schedule or menu request failed (%s)", type(exc).__name__)
+        await safe_answer(message, "Не смогла открыть список. Попробуй ещё раз через минуту.", reply_markup=_menu())
+
+
+@router.callback_query(F.data.startswith("day-check:"))
+async def on_schedule_check(callback: CallbackQuery) -> None:
+    message = callback.message
+    if not isinstance(message, Message) or not _can_open_schedule(message, callback.from_user.id):
+        await callback.answer("Этот список доступен только владельцу.", show_alert=True)
+        return
+    try:
+        _, stamp, kind, raw_page, action, key = (callback.data or "").split(":")
+        day, page = date.fromisoformat(stamp), int(raw_page)
+        if kind not in ("0", "1") or action not in ("page", "done", "undo"):
+            raise ValueError("Открой свежий список через /schedule.")
+        if day != datetime.now(MSK).date():
+            raise ValueError("Этот список уже за прошлый день. Открой /schedule.")
+        if action != "page":
+            await asyncio.to_thread(set_completion, dialog.api, key, day, action == "done")
+        plan = await asyncio.to_thread(load_schedule, dialog.api)
+    except ValueError as exc:
+        await callback.answer(str(exc) if str(exc).startswith(("Этот", "Открой", "Этого", "Не смогла", "«Спутник»")) else "Открой свежий список через /schedule.", show_alert=True)
+        return
+    except Exception as exc:
+        logger.warning("Calendar status update failed (%s)", type(exc).__name__)
+        await callback.answer("Не получилось сохранить отметку. Попробуй ещё раз.", show_alert=True)
+        return
+    await callback.answer({"done": "Готово, отметила в «Спутнике».", "undo": "Сняла отметку."}.get(action))
+    if plan.unavailable or plan.day != day:
+        return
+    text, markup = render_schedule(plan, page, brief=kind == "1")
+    try:
+        await message.edit_text(text, reply_markup=markup)
+    except TelegramBadRequest as exc:
+        if "message is not modified" not in str(exc).lower():
+            logger.warning("Calendar card could not be refreshed")
 
 
 async def _handle_form_schedule_button(message: Message) -> None:
@@ -257,6 +294,10 @@ def _should_edit_pending(chat_id: int | str, text: str) -> bool:
 
 async def _dispatch_dialog_text(message: Message, text: str, *, speak: bool = False) -> None:
     """Shared text+voice path: correction vs normal handle_text (C-112)."""
+    today = datetime.now(MSK).date()
+    if not speak and requested_plan_day(text, today) == today:
+        await _send_menu_payload(message, "schedule")
+        return
     user_id = f"tg-{message.from_user.id}"
     chat_id = message.chat.id
     try:
@@ -536,7 +577,7 @@ async def run_bot() -> None:
     logger.info("Cortana Telegram bot starting…")
 
     brief_chat = os.environ.get("TELEGRAM_BRIEF_CHAT_ID", "").strip()
-    if brief_chat:
+    if brief_chat.isdecimal() and int(brief_chat) > 0:
         asyncio.create_task(brief_scheduler_loop(bot, brief_chat))
     else:
         logger.info("TELEGRAM_BRIEF_CHAT_ID not set — scheduled briefs off")
