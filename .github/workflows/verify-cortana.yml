@@ -151,6 +151,33 @@ jobs:
           print("Scheduled briefs:", "configured" if os.getenv("TELEGRAM_BRIEF_CHAT_ID") else "chat ID missing")
           print("Voice replies:", "enabled" if os.getenv("CORTANA_TTS_ENABLED", "").lower() in {"1","true","yes"} else "disabled")
           print("Audio API:", "key configured" if os.getenv("OPENAI_API_KEY") else "key missing")
+          import tempfile
+          import wave
+          from pathlib import Path
+          from cortana_service.services.stt import SttError, transcribe_voice_file
+
+          if os.getenv("OPENAI_API_KEY"):
+              with tempfile.TemporaryDirectory(prefix="sputnik-stt-probe-") as tmp:
+                  audio = Path(tmp) / "silence.wav"
+                  with wave.open(str(audio), "wb") as sample:
+                      sample.setnchannels(1)
+                      sample.setsampwidth(2)
+                      sample.setframerate(16000)
+                      sample.writeframes(bytes(32000))
+                  try:
+                      transcribe_voice_file(audio)
+                  except SttError as exc:
+                      if str(exc) == "Не удалось распознать речь":
+                          print("Audio API: reached and processed a synthetic silent sample")
+                      else:
+                          import re
+                          status = re.match(r"Whisper API: (\d{3})", str(exc))
+                          print("Audio API: HTTP", status[1] if status else "request rejected")
+                  except Exception as exc:
+                      print("Audio API: request failed", type(exc).__name__)
+                  else:
+                      print("Audio API: reached and processed a synthetic silent sample")
+
           if "Google Calendar" in plan.unavailable:
               try:
                   dialog.api.list_gcal_events(calendar_id=get_gcal_calendar_id())
