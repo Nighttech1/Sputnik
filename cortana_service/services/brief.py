@@ -100,7 +100,7 @@ def _pick_current_week(weeks: list[Any]) -> dict[str, Any] | None:
 
 
 def extract_week_day_tasks(
-    objectives: list[dict[str, Any]], month: str
+    objectives: list[dict[str, Any]], month: str, *, checklist_day: str | None = None
 ) -> list[dict[str, str]]:
     """Flatten day tasks from the best-effort current week of each month goal."""
     out: list[dict[str, str]] = []
@@ -124,7 +124,11 @@ def extract_week_day_tasks(
             weeks = g.get("weeks") or []
             if not isinstance(weeks, list) or not weeks:
                 continue
-            week = _pick_current_week(weeks)
+            week = next((
+                candidate for candidate in weeks if isinstance(candidate, dict)
+                and checklist_day and any(isinstance(item, dict) and item.get("cortanaCompletedOn") == checklist_day
+                                          for item in (candidate.get("days") or []))
+            ), None) or _pick_current_week(weeks)
             if not week:
                 continue
             wtext = (week.get("text") or week.get("label") or "").strip()
@@ -144,6 +148,9 @@ def extract_week_day_tasks(
                         "week": wtext,
                         "text": dtext,
                         "id": str(d.get("id") or ""),
+                        "sphere_id": str(sphere.get("id") or ""),
+                        "goal_id": str(g.get("id") or ""),
+                        "week_id": str(week.get("id") or ""),
                         "done": "1" if d.get("done") else "0",
                     }
                 )

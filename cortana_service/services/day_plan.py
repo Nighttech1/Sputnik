@@ -26,7 +26,14 @@ def wants_next_step(text: str) -> bool:
 
 def requested_plan_day(text: str, today: date) -> date | None:
     text = text.lower().strip(" .!?")
-    text = re.sub(r"^(?:кортана|картана)[, ]+", "", text)
+    text = re.sub(r"^(?:(?:привет|кортана|картана)[,!. ]+)+", "", text)
+    if (
+        re.search(r"\b(?:сегодня|на (?:этот )?день)\b", text)
+        and re.search(r"\b(?:задач\w*|дела|дел)\b", text)
+        and re.search(r"\b(?:остал\w*|сделать|покажи|скажи|каки[ея]|какая|список)\b", text)
+        and not re.search(r"\b(?:добавь|удали|перенеси|создай|отметь)\b", text)
+    ):
+        return today
     if not re.fullmatch(
         r"(?:(?:какое у меня |покажи |скажи )?расписание"
         r"|(?:какие у меня |покажи )?задачи"
@@ -72,6 +79,7 @@ class DayPlan:
     slots: list[Slot]
     undated: list[str]
     unavailable: list[str]
+    task_rows: list[dict[str, str]] = field(default_factory=list)
 
     def brief(self) -> str:
         heading = format_day_heading(datetime.combine(self.day, time(), MSK))
@@ -191,11 +199,14 @@ def read_day_plan(api: SputnikApiClient, day: date, *, include_google: bool = Tr
             unavailable.append("Google Calendar")
 
     assigned = {slot.task_id for slot in slots if slot.task_id}
-    undated = [
-        row["text"] for row in extract_week_day_tasks(context.get("objectives") or [], day.strftime("%Y-%m"))
-        if row["done"] != "1" and row["id"] not in assigned
+    tasks = [
+        row for row in extract_week_day_tasks(
+            context.get("objectives") or [], day.strftime("%Y-%m"), checklist_day=day.isoformat()
+        )
+        if row["id"] not in assigned
     ]
+    undated = [row["text"] for row in tasks if row["done"] != "1"]
     slots = [slot for slot in slots if (slot.end or slot.start + timedelta(microseconds=1)) > start
              and slot.start < end]
     slots.sort(key=lambda slot: (not slot.all_day, slot.start))
-    return DayPlan(day, slots, undated, unavailable)
+    return DayPlan(day, slots, undated, unavailable, tasks)

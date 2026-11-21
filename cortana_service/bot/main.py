@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import tempfile
 from datetime import date, datetime
 from pathlib import Path
 
@@ -48,7 +49,7 @@ from cortana_service.services.brief_scheduler import brief_scheduler_loop
 from cortana_service.services.cortana_dialog import CortanaDialog
 from cortana_service.bot.transport import split_message
 from cortana_service.services.tts import synthesize_voice
-from cortana_service.services.stt import SttError, download_telegram_file, transcribe_voice_file
+from cortana_service.services.stt import SttError, transcribe_voice_file
 from cortana_service.services.user_settings import (
     get_briefs_enabled,
     get_gcal_calendar_id,
@@ -196,12 +197,12 @@ async def on_schedule_check(callback: CallbackQuery) -> None:
     try:
         _, stamp, kind, raw_page, action, key = (callback.data or "").split(":")
         day, page = date.fromisoformat(stamp), int(raw_page)
-        if kind not in ("0", "1") or action not in ("page", "done", "undo"):
+        if kind not in ("0", "1") or action not in ("page", "done", "undo", "task", "untask"):
             raise ValueError("Открой свежий список через /schedule.")
         if day != datetime.now(MSK).date():
             raise ValueError("Этот список уже за прошлый день. Открой /schedule.")
         if action != "page":
-            await asyncio.to_thread(set_completion, dialog.api, key, day, action == "done")
+            await asyncio.to_thread(set_completion, dialog.api, key, day, action in ("done", "task"), task=action in ("task", "untask"))
         plan = await asyncio.to_thread(load_schedule, dialog.api)
     except ValueError as exc:
         await callback.answer(str(exc) if str(exc).startswith(("Этот", "Открой", "Этого", "Не смогла", "«Спутник»")) else "Открой свежий список через /schedule.", show_alert=True)
@@ -210,7 +211,7 @@ async def on_schedule_check(callback: CallbackQuery) -> None:
         logger.warning("Calendar status update failed (%s)", type(exc).__name__)
         await callback.answer("Не получилось сохранить отметку. Попробуй ещё раз.", show_alert=True)
         return
-    await callback.answer({"done": "Готово, отметила в «Спутнике».", "undo": "Сняла отметку."}.get(action))
+    await callback.answer("Готово, отметила в «Спутнике»." if action in ("done", "task") else "Сняла отметку." if action in ("undo", "untask") else None)
     if plan.unavailable or plan.day != day:
         return
     text, markup = render_schedule(plan, page, brief=kind == "1")
@@ -295,7 +296,7 @@ def _should_edit_pending(chat_id: int | str, text: str) -> bool:
 async def _dispatch_dialog_text(message: Message, text: str, *, speak: bool = False) -> None:
     """Shared text+voice path: correction vs normal handle_text (C-112)."""
     today = datetime.now(MSK).date()
-    if not speak and requested_plan_day(text, today) == today:
+    if requested_plan_day(text, today) == today:
         await _send_menu_payload(message, "schedule")
         return
     user_id = f"tg-{message.from_user.id}"
@@ -542,20 +543,17 @@ async def on_voice(message: Message, bot: Bot) -> None:
     if not _allowed(message.from_user.id):
         return
     try:
+        await message.answer("Слушаю…")
         file = await bot.get_file(message.voice.file_id)
-        local_path = await download_telegram_file(bot.token, file.file_path)
-        try:
+        if not file.file_path:
+            raise SttError("Telegram did not return a file path.")
+        with tempfile.TemporaryDirectory(prefix="cortana-voice-") as folder:
+            local_path = Path(folder) / "voice.ogg"
+            await bot.download_file(file.file_path, destination=local_path, timeout=30)
             text = await asyncio.to_thread(transcribe_voice_file, local_path)
-        finally:
-            local_path.unlink(missing_ok=True)
-    except SttError as exc:
-        await message.answer(f"🎤 {exc}", reply_markup=_menu())
-        return
     except Exception as exc:
-        logger.exception("voice failed")
-        await message.answer(
-            f"Не смогла обработать голосовое: {exc}", reply_markup=_menu()
-        )
+        logger.warning("Voice processing failed (%s)", type(exc).__name__)
+        await message.answer("Не смогла разобрать голосовое. Можешь повторить или написать мне?", reply_markup=_menu())
         return
 
     await _dispatch_dialog_text(message, text, speak=True)
