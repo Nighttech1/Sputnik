@@ -43,6 +43,7 @@ jobs:
           import shlex
           import subprocess
           import tempfile
+          import time
           from pathlib import Path
           from urllib.parse import parse_qs, quote, urlsplit
 
@@ -78,7 +79,14 @@ jobs:
               url = urlsplit(proxy)
               telegram_link = url.scheme == "tg" or url.hostname in {"t.me", "telegram.me"}
               mode = (url.netloc if url.scheme == "tg" else url.path.strip("/")).lower()
-              if url.scheme in {"vless", "vmess", "trojan", "ss", "ssr", "hysteria", "hysteria2"}:
+              if url.scheme == "vless":
+                  active = subprocess.run(["systemctl", "is-active", "--quiet", "cortana-vless.service"],
+                                          check=False).returncode == 0
+                  if not active:
+                      raise SystemExit("Start the dedicated Cortana VLESS service first.")
+                  proxy = "socks5://127.0.0.1:19187"
+                  url = urlsplit(proxy)
+              if url.scheme in {"vmess", "trojan", "ss", "ssr", "hysteria", "hysteria2"}:
                   raise SystemExit("This is a VPN client link. The bot needs the SOCKS5 or HTTP listener address.")
               if telegram_link and mode == "proxy":
                   raise SystemExit("This is an MTProto link. Telegram Bot API requires SOCKS5 or HTTP.")
@@ -142,6 +150,7 @@ jobs:
               write_env(new)
           try:
               subprocess.run(["systemctl", "restart", "cortana-bot.service"], check=True)
+              time.sleep(4)
               subprocess.run(["systemctl", "is-active", "--quiet", "cortana-bot.service"], check=True)
           except subprocess.CalledProcessError:
               write_env(old)
