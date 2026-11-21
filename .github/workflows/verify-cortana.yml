@@ -37,6 +37,9 @@ jobs:
           import pwd
           import subprocess
 
+          for unit in ("xray.service", "sing-box.service", "v2ray.service"):
+              active = subprocess.run(["systemctl", "is-active", "--quiet", unit], check=False).returncode == 0
+              print("Existing proxy service:", unit, "active" if active else "inactive")
           pid = subprocess.check_output(
               ["systemctl", "show", "-p", "MainPID", "--value", "cortana-bot.service"], text=True
           ).strip()
