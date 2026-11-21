@@ -37,7 +37,14 @@ jobs:
           import pwd
           import subprocess
 
-          for unit in ("xray.service", "sing-box.service", "v2ray.service"):
+          from collections import Counter
+          journal = subprocess.check_output(
+              ["journalctl", "-u", "cortana-bot.service", "--since", "48 hours ago",
+               "--output", "short-iso", "--no-pager"], text=True, errors="replace"
+          )
+          count = Counter(line[:13] for line in journal.splitlines() if "TelegramNetworkError" in line)
+          print("Recent Telegram network failures by server hour:", ", ".join(f"{hour}={n}" for hour, n in sorted(count.items())[-14:]))
+          for unit in ("cortana-vless.service", "xray.service", "sing-box.service", "v2ray.service"):
               active = subprocess.run(["systemctl", "is-active", "--quiet", unit], check=False).returncode == 0
               print("Existing proxy service:", unit, "active" if active else "inactive")
           pid = subprocess.check_output(
