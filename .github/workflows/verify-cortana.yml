@@ -56,6 +56,37 @@ jobs:
               else:
                   print(label, "invalid credential response: accepted",
                         "(context payload returned)" if "context" in response else "(unexpected payload)")
+          import asyncio
+          import logging
+          import os
+          from aiogram import Bot
+          from aiogram.client.session.aiohttp import AiohttpSession
+          from cortana_service.services.user_settings import get_gcal_calendar_id
+
+          logging.getLogger("httpx").setLevel(logging.WARNING)
+          async def telegram_connectivity():
+              token = os.getenv("TELEGRAM_BOT_TOKEN")
+              if not token:
+                  print("Telegram API: token missing")
+                  return
+              try:
+                  async with Bot(token, session=AiohttpSession(
+                      timeout=12, proxy=os.getenv("TELEGRAM_PROXY_URL") or None
+                  )) as bot:
+                      await bot.get_me()
+                  print("Telegram API: connected")
+              except Exception as exc:
+                  print("Telegram API: unavailable", type(exc).__name__)
+
+          asyncio.run(telegram_connectivity())
+          print("Scheduled briefs:", "configured" if os.getenv("TELEGRAM_BRIEF_CHAT_ID") else "chat ID missing")
+          print("Voice replies:", "enabled" if os.getenv("CORTANA_TTS_ENABLED", "").lower() in {"1","true","yes"} else "disabled")
+          print("Audio API:", "key configured" if os.getenv("OPENAI_API_KEY") else "key missing")
+          if "Google Calendar" in plan.unavailable:
+              try:
+                  dialog.api.list_gcal_events(calendar_id=get_gcal_calendar_id())
+              except Exception as exc:
+                  print("Google Calendar diagnosis:", "invalid_grant" if "invalid_grant" in str(exc) else type(exc).__name__)
           if "Спутник" in plan.unavailable:
               raise SystemExit(1)
           PY
