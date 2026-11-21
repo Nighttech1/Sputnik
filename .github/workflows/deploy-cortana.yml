@@ -1,0 +1,38 @@
+name: Deploy Sputnik Cortana
+
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/deploy-cortana.yml']
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish Cortana after checking SSH'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sputnik-cortana-production
+  cancel-in-progress: false
+
+jobs:
+  cortana:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Check SSH and publish Cortana
+        shell: bash
+        env:
+          DEPLOY_HOST: ${{ secrets.INFINITYS_DOOR_VPS_HOST }}
+          DEPLOY_USER: ${{ secrets.INFINITYS_DOOR_VPS_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.INFINITYS_DOOR_VPS_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.BM_VPS_KNOWN_HOSTS }}
+          PUBLISH: ${{ github.event_name == 'push' || inputs.publish }}
+        run: bash scripts/deploy-cortana-actions.sh

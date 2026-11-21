@@ -3,13 +3,14 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+from datetime import datetime
 from pathlib import Path
 
 from aiogram import Bot, Dispatcher, F, Router
 from aiogram.client.session.aiohttp import AiohttpSession
 from aiogram.exceptions import TelegramNetworkError
 from aiogram.filters import Command, CommandStart
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import BufferedInputFile, CallbackQuery, Message
 
 logger = logging.getLogger(__name__)
 
@@ -39,14 +40,17 @@ from cortana_service.bot.keyboards import (
     proposal_keyboard,
 )
 from cortana_service.bot.routing import should_edit_pending
-from cortana_service.services.human_voice import speak_as_friend
+from cortana_service.services.day_plan import requested_plan_day, wants_next_step
+from cortana_service.services.human_voice import MSK, speak_as_friend
 from cortana_service.services.brief import (
     build_prompt_card,
     build_schedule,
-    build_sputnik_day_brief,
+    build_brief,
 )
 from cortana_service.services.brief_scheduler import brief_scheduler_loop
 from cortana_service.services.cortana_dialog import CortanaDialog
+from cortana_service.bot.transport import split_message
+from cortana_service.services.tts import synthesize_voice
 from cortana_service.services.stt import SttError, download_telegram_file, transcribe_voice_file
 from cortana_service.services.user_settings import (
     get_briefs_enabled,
@@ -61,29 +65,9 @@ router = Router()
 dialog = CortanaDialog()
 
 
-def _chunks(text: str, limit: int = 3500) -> list[str]:
-    raw = (text or "").strip() or "Я тут. Напиши ещё раз, что разобрать."
-    if len(raw) <= limit:
-        return [raw]
-    parts: list[str] = []
-    buf = ""
-    for line in raw.splitlines(keepends=True):
-        if len(buf) + len(line) > limit and buf:
-            parts.append(buf.strip())
-            buf = ""
-        if len(line) > limit:
-            for i in range(0, len(line), limit):
-                parts.append(line[i : i + limit].strip())
-            continue
-        buf += line
-    if buf.strip():
-        parts.append(buf.strip())
-    return parts or ["Я тут. Напиши ещё раз, что разобрать."]
-
-
 async def safe_answer(message: Message, text: str, **kwargs: object) -> None:
     """Send even if Telegram is slow. Never leave the chat silent."""
-    parts = _chunks(speak_as_friend(text, ""))
+    parts = split_message(speak_as_friend(text, ""))
     last = len(parts) - 1
     for idx, part in enumerate(parts):
         payload = dict(kwargs) if idx == last else {}
@@ -185,7 +169,7 @@ async def _send_menu_payload(message: Message, action: str) -> None:
     menu = _menu()
     try:
         if action == "brief":
-            text = await asyncio.to_thread(build_sputnik_day_brief, dialog.api)
+            text = await asyncio.to_thread(build_brief, dialog.api)
         elif action == "schedule":
             text = await asyncio.to_thread(build_schedule, dialog.api)
         else:
@@ -271,7 +255,7 @@ def _should_edit_pending(chat_id: int | str, text: str) -> bool:
     return should_edit_pending(pending, text)
 
 
-async def _dispatch_dialog_text(message: Message, text: str) -> None:
+async def _dispatch_dialog_text(message: Message, text: str, *, speak: bool = False) -> None:
     """Shared text+voice path: correction vs normal handle_text (C-112)."""
     user_id = f"tg-{message.from_user.id}"
     chat_id = message.chat.id
@@ -281,7 +265,8 @@ async def _dispatch_dialog_text(message: Message, text: str) -> None:
         pass
 
     try:
-        if _should_edit_pending(chat_id, text):
+        read_only = wants_next_step(text) or requested_plan_day(text, datetime.now(MSK).date()) is not None
+        if not read_only and _should_edit_pending(chat_id, text):
             result = await asyncio.to_thread(dialog.handle_text_edit, chat_id, user_id, text)
         else:
             result = await asyncio.to_thread(dialog.handle_text, chat_id, user_id, text)
@@ -306,6 +291,13 @@ async def _dispatch_dialog_text(message: Message, text: str) -> None:
         await safe_answer(message, "Меню на месте ↓", reply_markup=menu)
     else:
         await safe_answer(message, reply, reply_markup=menu)
+
+    if speak and os.getenv("CORTANA_TTS_ENABLED", "").lower() in {"1", "true", "yes"}:
+        try:
+            voice = await synthesize_voice(reply)
+            await message.answer_voice(BufferedInputFile(voice, filename="cortana.ogg"))
+        except Exception as exc:
+            logger.warning("Cortana voice reply failed (%s)", type(exc).__name__)
 
 
 @router.message(Command("brief"))
@@ -511,8 +503,10 @@ async def on_voice(message: Message, bot: Bot) -> None:
     try:
         file = await bot.get_file(message.voice.file_id)
         local_path = await download_telegram_file(bot.token, file.file_path)
-        text = await asyncio.to_thread(transcribe_voice_file, local_path)
-        local_path.unlink(missing_ok=True)
+        try:
+            text = await asyncio.to_thread(transcribe_voice_file, local_path)
+        finally:
+            local_path.unlink(missing_ok=True)
     except SttError as exc:
         await message.answer(f"🎤 {exc}", reply_markup=_menu())
         return
@@ -523,9 +517,7 @@ async def on_voice(message: Message, bot: Bot) -> None:
         )
         return
 
-    await safe_answer(message, f"Услышала: {text}")
-    # C-112: voice while awaiting_correction → same edit path as text
-    await _dispatch_dialog_text(message, text)
+    await _dispatch_dialog_text(message, text, speak=True)
 
 
 async def run_bot() -> None:

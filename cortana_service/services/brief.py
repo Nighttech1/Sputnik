@@ -143,6 +143,7 @@ def extract_week_day_tasks(
                         "goal": gtext,
                         "week": wtext,
                         "text": dtext,
+                        "id": str(d.get("id") or ""),
                         "done": "1" if d.get("done") else "0",
                     }
                 )
@@ -292,11 +293,7 @@ def build_prompt_card() -> str:
 
 
 def build_brief(api: SputnikApiClient | None = None) -> str:
-    """Совмещённый бриф для cron /brief: задачи + расписание."""
-    api = api or SputnikApiClient()
-    tasks = build_sputnik_day_brief(api)
-    schedule = build_schedule(api)
-    sched_lines = schedule.splitlines()
-    if sched_lines:
-        sched_lines[0] = "📅 Расписание"
-    return tasks + "\n\n" + "\n".join(sched_lines)
+    """Build the same day plan for /brief and scheduled delivery."""
+    from cortana_service.services.day_plan import read_day_plan
+
+    return read_day_plan(api or SputnikApiClient(), datetime.now(MSK).date()).brief()

@@ -12,3 +12,23 @@ class SerialTelegramRequests:
             if type(method).__name__ != 'GetUpdates':
                 logger.info('Telegram request completed: %s', type(method).__name__)
             return result
+
+
+def split_message(text: str, limit: int = 3500) -> list[str]:
+    raw = (text or "").strip() or "Я тут. Напиши ещё раз, что разобрать."
+    if len(raw) <= limit:
+        return [raw]
+    parts: list[str] = []
+    buf = ""
+    for line in raw.splitlines(keepends=True):
+        if len(buf) + len(line) > limit and buf:
+            parts.append(buf.strip())
+            buf = ""
+        if len(line) > limit:
+            for i in range(0, len(line), limit):
+                parts.append(line[i : i + limit].strip())
+            continue
+        buf += line
+    if buf.strip():
+        parts.append(buf.strip())
+    return parts or ["Я тут. Напиши ещё раз, что разобрать."]

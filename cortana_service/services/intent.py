@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, Literal
 
 from cortana_service.agent.gcal_tools import gcal_create_event, gcal_delete_event, gcal_patch_event
@@ -13,7 +13,8 @@ from cortana_service.services.event_resolve import (
     internal_to_advice_shape,
     resolve_event,
 )
-from cortana_service.services.human_voice import format_clock
+from cortana_service.services.human_voice import format_clock, format_day_heading
+from cortana_service.services.user_settings import mask_calendar_id
 
 IntentKind = Literal["reschedule", "create", "schedule_batch", "delete", "advise", "habit", "none"]
 
@@ -21,13 +22,13 @@ MSK = timezone(timedelta(hours=3))
 
 
 def _lower(text: str) -> str:
-    return text.lower().strip()
+    return re.sub(r"^(?:кортана|картана)[, ]+", "", text.lower().strip())
 
 
 def wants_custom_schedule(text: str) -> bool:
     """True when user asks to assemble a multi-slot schedule into GCal (C-112)."""
     t = _lower(text)
-    clocks = re.findall(r"\d{1,2}\s*[:\.\-]\s*\d{2}", t)
+    clocks = re.findall(r"\d{1,2}\s*[:\.\-]\s*\d{2}", re.sub(_ISO_DAY, "", t))
     verbs = ("собери", "состав", "накинь", "запланир", "построй", "сделай расписан")
     if "расписан" in t and any(w in t for w in verbs + ("кастомн",)):
         return True
@@ -159,12 +160,21 @@ def extract_duration_minutes(text: str, default: int = 60) -> int:
     return default
 
 
+_ISO_DAY = r"(?<![0-9])\d{4}-\d{2}-\d{2}(?![0-9])"
+
+
+def has_explicit_event_day(text: str) -> bool:
+    return bool(re.search(r"\b(?:сегодня|завтра)\b|" + _ISO_DAY, _lower(text)))
+
+
 def extract_time_iso(text: str, default_hour: int = 18) -> tuple[str, str] | None:
-    m = re.search(r"(\d{1,2})\s*[:\.\-]\s*(\d{2})", text)
+    explicit_date = re.search(_ISO_DAY, text)
+    without_date = re.sub(_ISO_DAY, "", text)
+    m = re.search(r"(\d{1,2})\s*[:\.\-]\s*(\d{2})", without_date)
     if m:
         hour, minute = int(m.group(1)), int(m.group(2))
     else:
-        m2 = re.search(r"(\d{1,2})\s*час", text)
+        m2 = re.search(r"(\d{1,2})\s*час", without_date)
         if not m2:
             return None
         hour, minute = int(m2.group(1)), 0
@@ -173,10 +183,15 @@ def extract_time_iso(text: str, default_hour: int = 18) -> tuple[str, str] | Non
 
     now = datetime.now(MSK)
     start = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
-    if "завтра" in _lower(text):
+    if explicit_date:
+        try:
+            start = datetime.combine(date.fromisoformat(explicit_date[0]), start.timetz())
+        except ValueError:
+            return None
+    elif re.search(r"\bзавтра\b", _lower(text)):
         if start.date() <= now.date():
             start = start + timedelta(days=1)
-    elif start < now:
+    elif start < now and not re.search(r"\bсегодня\b", _lower(text)):
         start = start + timedelta(days=1)
 
     duration = extract_duration_minutes(text, default=60)
@@ -210,9 +225,10 @@ def _title_from_create(text: str) -> str:
     if "с друзь" in low or "с другом" in low:
         return "Встреча с друзьями"
 
-    t = text.strip()
+    t = re.sub(r"^(?:кортана|картана)[, ]+", "", text.strip(), flags=re.I)
     t = re.sub(r"^(создай|добавь|поставь|запиши)\s+(мне\s+)?", "", t, flags=re.I)
     t = re.sub(r"\bмне\b", " ", t, flags=re.I)
+    t = re.sub(r"(?:\bна\s+)?" + _ISO_DAY, " ", t)
     t = re.sub(r"\b(сегодня|завтра)\b", " ", t, flags=re.I)
     t = re.sub(r"\bна\s+\d{1,2}\s*[:\.\-]\s*\d{2}\b", " ", t, flags=re.I)
     t = re.sub(r"\bв\s+\d{1,2}\s*[:\.\-]\s*\d{2}\b", " ", t, flags=re.I)
@@ -445,7 +461,7 @@ def build_proposal_from_message(
 
     if kind == "create":
         # Multi-clock create message → batch into configured calendar
-        multi = parse_schedule_slots(text)
+        multi = [] if re.search(_ISO_DAY, text) else parse_schedule_slots(text)
         if len(multi) >= 2:
             ops = [gcal_create_event(title, start_iso, end_iso) for title, start_iso, end_iso in multi]
             summary = ", ".join(f"«{t}» {format_clock(s)}" for t, s, _ in multi[:6])
@@ -458,11 +474,15 @@ def build_proposal_from_message(
             return None
         start_iso, end_iso = times
         title = _title_from_create(text)
+        day = format_day_heading(datetime.fromisoformat(start_iso))
         clock = format_clock(start_iso)
         end_clock = format_clock(end_iso)
+        operation = gcal_create_event(title, start_iso, end_iso)
+        calendar = operation.params.get("calendar_id")
+        target = f"Google Calendar ({mask_calendar_id(calendar)})" if calendar else "основной Google Calendar"
         return build_proposal(
-            reason=f"Добавить «{title}» {clock}–{end_clock}",
-            gcal_operations=[gcal_create_event(title, start_iso, end_iso)],
+            reason=f"Добавить «{title}» — {day}, {clock}–{end_clock}, {target}",
+            gcal_operations=[operation],
         )
 
     if kind == "delete":

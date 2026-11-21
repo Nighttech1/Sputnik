@@ -214,31 +214,18 @@ def test_build_prompt_card():
 
 
 def test_build_brief_combined():
-
-    month = datetime.now(timezone(timedelta(hours=3))).strftime("%Y-%m")
-
+    now = datetime.now(timezone(timedelta(hours=3)))
     api = MagicMock()
-
     api.get_context.return_value = {
-
-        "objectives": [{"name": "Health", "months": {month: {"goals": [{"text": "Бег"}]}}}],
-
-        "biometrics": [{"name": "Run", "completed": True}],
-
+        "calendar_events": [{
+            "kind": "task", "title": "Бег",
+            "start": now.replace(hour=12).isoformat(), "end": now.replace(hour=13).isoformat(),
+            "checklist": [{"text": "Собрать форму", "done": False}],
+        }],
     }
-
     api.list_gcal_events.return_value = [
-
-        {"summary": "Meet", "start": {"dateTime": "2026-09-03T10:00:00+03:00"}}
-
+        {"summary": "Meet", "start": {"dateTime": now.replace(hour=10).isoformat()}}
     ]
-
     text = build_brief(api)
-
-    assert "Meet" in text
-
-    assert "Бег" in text
-
-    assert "Привычки" in text
-
-
+    assert text.index("Meet") < text.index("Задачи на день") < text.index("Бег")
+    assert "Собрать форму" in text

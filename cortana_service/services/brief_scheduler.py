@@ -7,6 +7,7 @@ import logging
 import os
 from datetime import datetime, timedelta, timezone
 
+from cortana_service.bot.transport import split_message
 from cortana_service.services.brief import build_brief
 
 logger = logging.getLogger(__name__)
@@ -63,7 +64,8 @@ async def brief_scheduler_loop(bot, chat_id: int | str) -> None:
                     continue
                 try:
                     text = await asyncio.to_thread(build_brief)
-                    await bot.send_message(chat_id, text, parse_mode="Markdown")
+                    for part in split_message(text):
+                        await bot.send_message(chat_id, part)
                     sent_today.add(stamp)
                     logger.info("Brief sent %s", stamp)
                 except Exception:
