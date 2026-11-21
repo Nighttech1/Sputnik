@@ -57,7 +57,7 @@ def build_user_prompt(
                 "- Сначала контакт с ощущением (если оно есть), потом опора на PSYCH_PORTRAIT, DIALOG_RECENT и FILTERED_CONTEXT.\n"
                 "- Свяжи чувства с целями/днём своими словами: что оставить, что ужать, почему, один конкретный следующий шаг.\n"
                 "- Используй только факты из FILTERED_CONTEXT. Не выдумывай цели и проценты.\n"
-                "- answer — живой ответ на 4–8 коротких фраз, разный зачин, без дословного копирования протоколов.\n"
+                "- Отвечай прямо и коротко. Используй слова Алика, когда это помогает, и опускай заученные вступления.\n"
             )
     except Exception:
         coach = ""
@@ -123,8 +123,6 @@ def usable_prose(raw: str) -> str | None:
     if text.startswith("{") or text.startswith("["):
         return None
     if text.startswith("```"):
-        return None
-    if len(text) < 40:
         return None
     return text
 

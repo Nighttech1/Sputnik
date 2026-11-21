@@ -120,7 +120,7 @@ def build_hitl_graph(api: SputnikApiClient):
                 )
                 return {
                     "apply_result": result,
-                    "final_message": "Изменения применены. Записала в audit log.",
+                    "final_message": "Готово, сохранила изменения.",
                     "error": None,
                 }
             api.reject_pending_proposal(proposal_id)

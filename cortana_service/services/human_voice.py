@@ -70,75 +70,42 @@ def _looks_like_dump(text: str) -> bool:
 
 
 def _facts_from_dump(text: str) -> list[str]:
-    facts: list[str] = []
+    facts = []
     for raw in text.splitlines():
         line = raw.strip()
-        if not line:
+        if not line.startswith("• ") or any(marker.lower() in line.lower() for marker in _MACHINE_MARKERS):
             continue
-        low = line.lower()
-        if any(m.lower() in low for m in _MACHINE_MARKERS):
-            continue
-        if line.startswith("(") or line.startswith("{"):
-            continue
-        line = line.lstrip("•-* ").strip()
+        line = re.sub(r"\s*\(id=[^)]*\)", "", line[2:])
         line = re.sub(r"^\[[^\]]+\]\s*", "", line)
-        if len(line) < 2 or line.endswith(":") and len(line) < 24:
-            continue
-        facts.append(line)
-    return facts[:8]
-
-
-def _soften_fact(line: str) -> str:
-    clean = re.sub(r"\s+", " ", line).strip(" -—")
-    if "—" in clean and "%" in clean:
-        title, _, rest = clean.partition("—")
-        return f"«{title.strip()}» сейчас около {rest.strip()}."
-    if clean[:1].isdigit() or ":" in clean[:6]:
-        return clean if clean.endswith(".") else clean + "."
-    return f"есть «{clean.rstrip('.')}»."
+        if line and line not in facts:
+            facts.append(line)
+    return facts
 
 
 def speak_as_friend(raw: str, user_message: str = "") -> str:
-    """User-facing text only. Never a raw filter, JSON, or vector dump."""
+    """Keep genuine conversational replies and keep serialized data out of Telegram."""
     text = (raw or "").strip()
-    if not text:
-        return "Я тут. Напиши ещё раз своими словами — цели, день или календарь."
-
-    if text.startswith("{") and "answer" in text:
+    if text.startswith("```"):
+        text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text, flags=re.I).strip()
+    if text.startswith(("{", "[")):
         try:
-            data = json.loads(text)
-        except Exception:
-            data = None
-        if isinstance(data, dict) and data.get("answer"):
-            text = str(data["answer"]).strip()
-
-    if "в данных Спутника" in text and "нет" in text and not _looks_like_dump(text):
-        return (
-            "Я посмотрела твои данные — этого там нет. "
-            "Не буду придумывать. Скажи точнее, про какую сферу, привычку или день речь."
-        )
-
-    if not _looks_like_dump(text):
-        text = "\n".join(
-            line for line in text.splitlines() if not any(m in line for m in _MACHINE_MARKERS)
-        ).strip()
-        if len(text) > 3200:
-            text = text[:3100].rstrip() + "…"
-        return text or "Я тут. Напиши ещё раз, что разобрать."
-
-    facts = _facts_from_dump(text)
-    if not facts:
-        return (
-            "Я посмотрела твои данные — по этому вопросу пусто. "
-            "Не стану додумывать. Напиши, про какую сферу или привычку речь."
-        )
-    spoken = " ".join(_soften_fact(f) for f in facts[:6])
-    _ = user_message
-    return (
-        "Так, я рядом и смотрю только то, что у тебя записано. "
-        f"{spoken} "
-        "Если хочешь, копнём одну штуку — просто скажи какую."
-    )
+            payload = json.loads(text)
+        except ValueError:
+            payload = None
+        answer = payload.get("answer") if isinstance(payload, dict) else None
+        text = answer.strip() if isinstance(answer, str) else ""
+        if text.startswith(("{", "[")):
+            text = ""
+    if _looks_like_dump(text):
+        facts = _facts_from_dump(text)
+        if len(facts) == 1:
+            return f"В «Спутнике» записано: {facts[0]}."
+        if facts:
+            return "Вот что у тебя записано:\n" + "\n".join(f"• {fact}" for fact in facts)
+        return "В «Спутнике» по этому запросу пока нет записей."
+    if "в данных спутника" in text.lower() and "нет" in text.lower():
+        return "В «Спутнике» по этому запросу пока нет записей."
+    return text or "Не получилось подготовить ответ. Попробуй спросить ещё раз."
 
 
 def greeting(now: datetime | None = None) -> str:
@@ -245,11 +212,10 @@ def human_coaching(message: str, context: dict[str, Any] | None = None) -> str:
 def format_proposal_human(coaching: str, card: dict[str, Any]) -> str:
     reason = card.get("reason") or "Изменение плана"
     lead = (coaching or "").strip()
-    if not lead or lead.startswith("Отлично, поняла"):
-        lead = "Лови предложение — без твоей ✅ ничего не трогаю:"
-    lines = [lead, "", f"*{reason}*", ""]
+    lines = [lead, ""] if lead else []
+    lines.append(f"*{reason}*")
     diff = card.get("gcal_diff")
-    if diff:
+    if diff and not (reason.startswith("Добавить «") and len(card.get("gcal_operations") or []) == 1):
         for part in str(diff).split("\n"):
             part = part.strip()
             if not part:
@@ -283,6 +249,5 @@ def format_proposal_human(coaching: str, card: dict[str, Any]) -> str:
         else:
             lines.append(f"• {name}: {params}")
     lines.append("")
-    lines.append("Если ок — ✅. Поправить — ✏️. Отменить — ❌.")
-    lines.append("_Пока нет ✅ — календарь не трогаю._")
+    lines.append("Применить?")
     return "\n".join(lines)

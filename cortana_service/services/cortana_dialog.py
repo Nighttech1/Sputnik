@@ -334,17 +334,8 @@ class CortanaDialog:
                 or result.get("coaching_reply")
                 or ""
             )
-            reason = str(card.get("reason") or "")
-            # LLM/heuristic coach may be generic — refresh lead-in for calendar proposes
-            if reason.startswith("Добавить") or reason.startswith("Сформировать") or "gcal_create" in str(
-                [op.get("op") for op in (card.get("gcal_operations") or [])]
-            ):
-                try:
-                    coaching = llm_coaching_reply(text, ctx)
-                except Exception:
-                    coaching = f"Ок, вот что предлагаю: {reason}."
-            if not coaching:
-                coaching = "Лови предложение — без твоей ✅ ничего не трогаю:"
+            if card.get("gcal_operations"):
+                coaching = ""
             proposal_id = card.get("proposal_id") or (result.get("proposal") or {}).get("id")
             if proposal_id:
                 self.sessions.set_pending(
