@@ -1,0 +1,61 @@
+name: Verify Sputnik Cortana
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/verify-cortana.yml']
+  workflow_dispatch:
+permissions: {}
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Verify the deployed dialog and API authorization
+        shell: bash
+        env:
+          VPS_HOST: ${{ secrets.INFINITYS_DOOR_VPS_HOST }}
+          VPS_USER: ${{ secrets.INFINITYS_DOOR_VPS_USER }}
+          VPS_KEY: ${{ secrets.INFINITYS_DOOR_VPS_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.BM_VPS_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          tmp_dir=$(mktemp -d)
+          trap 'rm -rf -- "$tmp_dir"' EXIT
+          printf '%s\n' "$VPS_KEY" | tr -d '\r' > "$tmp_dir/key"
+          printf '%s\n' "$KNOWN_HOSTS" | tr -d '\r' > "$tmp_dir/known_hosts"
+          unset VPS_KEY KNOWN_HOSTS
+          ssh -T -p 22 -i "$tmp_dir/key" -o IdentitiesOnly=yes -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$tmp_dir/known_hosts" \
+            -o ConnectTimeout=15 "$VPS_USER@$VPS_HOST" 'if [ "$(id -u)" = 0 ]; then
+              runuser -u sputnik -- bash -c "cd /opt/sputnik && CORTANA_CHECKPOINT_DB=:memory: /opt/sputnik/bot-venv/bin/python -";
+            else
+              sudo -n -u sputnik bash -c "cd /opt/sputnik && CORTANA_CHECKPOINT_DB=:memory: /opt/sputnik/bot-venv/bin/python -";
+            fi' <<'PY'
+          from cortana_service.bot.main import dialog
+          from cortana_service.clients.sputnik_api import SputnikApiClient, SputnikApiError
+          from uuid import uuid4
+          from datetime import datetime
+          from cortana_service.services.day_plan import read_day_plan
+          from cortana_service.services.human_voice import MSK
+
+          plan = read_day_plan(dialog.api, datetime.now(MSK).date())
+          print("Sputnik plan source:", "unavailable" if "Спутник" in plan.unavailable else "read OK")
+          print("Google Calendar source:", "unavailable" if "Google Calendar" in plan.unavailable else "read OK")
+          reply = dialog.handle_text("deployment-probe", "deployment-probe", "Что мне делать дальше?")
+          print("Deployed dialog route:", "responded" if reply.get("type") == "coaching" and reply.get("text") else "failed")
+          for label, base in (("local", dialog.api.base_url), ("public", "https://sputnik.nighttech.ru")):
+              api = SputnikApiClient(base, api_password=str(uuid4()), timeout=8)
+              try:
+                  response = api._request("GET", "/api/cortana/context")
+              except SputnikApiError as exc:
+                  print(label, "invalid credential response:", exc.status_code)
+              except Exception as exc:
+                  print(label, "request failed:", type(exc).__name__)
+              else:
+                  print(label, "invalid credential response: accepted",
+                        "(context payload returned)" if "context" in response else "(unexpected payload)")
+          if "Спутник" in plan.unavailable:
+              raise SystemExit(1)
+          PY
