@@ -1,0 +1,65 @@
+name: Restore Cortana Telegram through VLESS
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/configure-cortana-vless.yml', 'scripts/configure-cortana-vless.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: sputnik-cortana-production
+  cancel-in-progress: false
+jobs:
+  restore:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Configure isolated VLESS client and verify the bot
+        shell: bash
+        env:
+          VPS_HOST: ${{ secrets.INFINITYS_DOOR_VPS_HOST }}
+          VPS_USER: ${{ secrets.INFINITYS_DOOR_VPS_USER }}
+          VPS_KEY: ${{ secrets.INFINITYS_DOOR_VPS_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.BM_VPS_KNOWN_HOSTS }}
+          VLESS_LINK: ${{ secrets.CORTANA_TELEGRAM_PROXY_URL }}
+        run: |
+          set -euo pipefail
+          : "${VLESS_LINK:?Set the existing CORTANA_TELEGRAM_PROXY_URL secret}"
+          umask 077
+          run_dir=$(mktemp -d)
+          trap 'rm -rf -- "$run_dir"' EXIT
+          printf '%s\n' "$VPS_KEY" | tr -d '\r' > "$run_dir/key"
+          printf '%s\n' "$KNOWN_HOSTS" | tr -d '\r' > "$run_dir/known_hosts"
+          unset VPS_KEY KNOWN_HOSTS
+          target="$VPS_USER@$VPS_HOST"
+          opts=(-i "$run_dir/key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes
+                -o "UserKnownHostsFile=$run_dir/known_hosts" -o ConnectTimeout=20)
+          arch=$(ssh -T -p 22 "${opts[@]}" "$target" uname -m)
+          case "$arch" in
+            x86_64)
+              asset=Xray-linux-64.zip
+              digest=b651f7e1d9966ee2c1b1ee1bf8b52c72771824d3065dce96bbc8bcc19ed95f82
+              ;;
+            aarch64)
+              asset=Xray-linux-arm64-v8a.zip
+              digest=64ed6858982a7f5eb85d88b811089063bd4f17561f4c8f44e0f1dc8e6f6430be
+              ;;
+            *) echo 'Unsupported VPS architecture'; exit 1 ;;
+          esac
+          curl -fsSL --max-time 60 --retry 2 "https://github.com/XTLS/Xray-core/releases/download/v26.11.9/$asset" -o "$run_dir/xray.zip"
+          printf '%s  %s\n' "$digest" "$run_dir/xray.zip" | sha256sum --check --status
+          unzip -p "$run_dir/xray.zip" xray > "$run_dir/xray"
+          remote_dir=$(ssh -T -p 22 "${opts[@]}" "$target" 'umask 077; mktemp -d /tmp/sputnik-vless.XXXXXXXX')
+          [[ "$remote_dir" =~ ^/tmp/sputnik-vless\.[A-Za-z0-9]+$ ]]
+          cleanup() {
+            ssh -T -p 22 "${opts[@]}" "$target" "rm -f '$remote_dir/xray' '$remote_dir/configure-cortana-vless.py'; rmdir '$remote_dir'" || true
+            rm -rf -- "$run_dir"
+          }
+          trap cleanup EXIT
+          scp -P 22 "${opts[@]}" "$run_dir/xray" scripts/configure-cortana-vless.py "$target:$remote_dir/"
+          printf '%s\n' "$VLESS_LINK" | ssh -T -p 22 "${opts[@]}" "$target" \
+            "if [ \$(id -u) = 0 ]; then python3 '$remote_dir/configure-cortana-vless.py' '$remote_dir/xray'; else sudo -n python3 '$remote_dir/configure-cortana-vless.py' '$remote_dir/xray'; fi"
