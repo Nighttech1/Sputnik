@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+from datetime import datetime, timedelta
 from typing import Any
 
 from cortana_service.agent.graph import CortanaHitlRunner
@@ -15,17 +17,19 @@ from cortana_service.clients.sputnik_api import SputnikApiClient
 from cortana_service.services.intent import (
     advice_text,
     build_proposal_from_message,
+    classify_intent,
     clarify_create,
     clarify_delete,
     clarify_reschedule,
+    extract_time_iso,
+    has_explicit_event_day,
 )
-from cortana_service.services.human_voice import format_proposal_human
+from cortana_service.services.day_plan import read_day_plan, requested_plan_day, wants_next_step
+from cortana_service.services.human_voice import MSK, format_proposal_human
 from cortana_service.services.schedule_from_tasks import (
     ask_constraints_prompt,
     build_schedule_proposal_from_tasks,
-    clarify_apply_failed,
     clarify_no_tasks,
-    schedule_review_message,
 )
 from cortana_service.services.session_store import PendingHitl, SessionStore
 
@@ -108,7 +112,7 @@ class CortanaDialog:
     def _enriched_context(self) -> dict[str, Any]:
         ctx = self.api.get_context()
         try:
-            from datetime import datetime, timedelta, timezone
+            from datetime import datetime, timedelta, timedelta, timezone
 
             from cortana_service.services.user_settings import get_gcal_calendar_id
 
@@ -129,12 +133,33 @@ class CortanaDialog:
         return ctx
 
     def handle_text(self, chat_id: str | int, user_id: str, text: str) -> dict[str, Any]:
+        now = datetime.now(MSK)
+        next_step = wants_next_step(text)
+        plan_day = requested_plan_day(text, now.date())
+        if next_step or plan_day is not None:
+            plan = read_day_plan(self.api, plan_day or now.date())
+            reply = plan.next_step(now) if next_step else plan.brief()
+            self.sessions.remember_dialog_turn(chat_id, user_text=text, assistant_text=reply)
+            return {"type": "coaching", "text": reply}
+
         if self.sessions.is_awaiting_schedule_constraints(chat_id):
             return self.handle_schedule_from_tasks(chat_id, user_id, text)
 
         # C-119: after auto-applied month schedule — free text/voice → normal dialog
         if self.sessions.is_awaiting_schedule_review(chat_id):
             self.sessions.clear_schedule_review(chat_id)
+
+        pending_day = self.sessions.awaiting_event_day.pop(str(chat_id), None)
+        day = re.fullmatch(r"(сегодня|завтра|[0-9]{4}-[0-9]{2}-[0-9]{2})", text.lower().strip(" .!?"))
+        if pending_day and day:
+            text = f"{pending_day} {day[0]}"
+        if (
+            classify_intent(text) == "create"
+            and extract_time_iso(text)
+            and not has_explicit_event_day(text)
+        ):
+            self.sessions.awaiting_event_day[str(chat_id)] = text
+            return {"type": "coaching", "text": "На какой день записать? Скажи «сегодня», «завтра» или укажи дату в формате ГГГГ-ММ-ДД."}
 
         try:
             ctx = self._enriched_context()
@@ -228,11 +253,7 @@ class CortanaDialog:
     def handle_schedule_from_tasks(
         self, chat_id: str | int, user_id: str, text: str
     ) -> dict[str, Any]:
-        """
-        C-119: constraints → pack month → auto-apply gcal creates (same path as HITL ✅)
-        → «посмотри» review message. Other mutation flows stay HITL.
-        Uses portrait + recent dialog + OPERATING_PROTOCOLS cutoff (C-166).
-        """
+        """Draft calendar slots from the stored tasks for user approval."""
         self.sessions.clear_schedule_constraints(chat_id)
         self.sessions.remember_text(chat_id, text)
         self.sessions.remember_dialog_turn(chat_id, user_text=text)
@@ -257,63 +278,10 @@ class CortanaDialog:
             self.sessions.remember_dialog_turn(chat_id, assistant_text=out["text"])
             return out
 
-        result = self._auto_apply_schedule_proposal(chat_id, user_id, text, proposal)
+        result = self._run_proposal_hitl(chat_id, user_id, text, proposal, ctx)
         if result.get("text"):
             self.sessions.remember_dialog_turn(chat_id, assistant_text=str(result["text"]))
         return result
-
-    def _auto_apply_schedule_proposal(
-        self,
-        chat_id: str | int,
-        user_id: str,
-        text: str,
-        proposal: Any,
-    ) -> dict[str, Any]:
-        """Propose then immediately approve — identical apply path to handle_approval."""
-        slot_count = len(proposal.gcal_operations or [])
-        thread_id = self.sessions.chat_thread(chat_id)
-        result = self.runner.run_turn(
-            user_id=user_id,
-            thread_id=thread_id,
-            user_message=text,
-            proposal_input=proposal.model_dump(),
-        )
-
-        if result.get("error"):
-            return {
-                "type": "coaching",
-                "text": clarify_apply_failed(str(result["error"])),
-            }
-
-        interrupts = result.get("__interrupt__")
-        if not interrupts:
-            return {
-                "type": "coaching",
-                "text": clarify_apply_failed("нет шага подтверждения"),
-            }
-
-        payload = interrupts[0].value if hasattr(interrupts[0], "value") else interrupts[0]
-        card = (payload or {}).get("proposal") or result.get("proposal_card") or {}
-        proposal_id = card.get("proposal_id") or (result.get("proposal") or {}).get("id")
-        if not proposal_id:
-            return {
-                "type": "coaching",
-                "text": clarify_apply_failed("нет proposal_id"),
-            }
-
-        applied = self.runner.resume(thread_id=thread_id, approved=True)
-        if applied.get("error"):
-            return {
-                "type": "coaching",
-                "text": clarify_apply_failed(str(applied["error"])),
-            }
-
-        self.sessions.clear_pending(chat_id, proposal_id)
-        self.sessions.begin_schedule_review(chat_id)
-        return {
-            "type": "coaching",
-            "text": schedule_review_message(slot_count),
-        }
 
     def _run_proposal_hitl(
         self,
@@ -323,6 +291,29 @@ class CortanaDialog:
         proposal: Any,
         ctx: dict[str, Any],
     ) -> dict[str, Any]:
+        if self.sessions.get_pending_by_chat(chat_id):
+            return {"type": "coaching", "text": "Сначала подтверди или отмени открытое предложение."}
+        operations = proposal.gcal_operations or []
+        if len(operations) == 1 and operations[0].op == "gcal_create_event":
+            params = operations[0].params
+            start = datetime.fromisoformat(params["start_iso"])
+            try:
+                events = self.api.list_gcal_events(
+                    time_min=start.isoformat(),
+                    time_max=(start + timedelta(minutes=1)).isoformat(),
+                    calendar_id=params.get("calendar_id"),
+                )
+            except Exception:
+                events = []
+            for event in events:
+                if event.get("status") == "cancelled" or str(event.get("summary") or "").casefold() != params["title"].casefold():
+                    continue
+                try:
+                    event_start = datetime.fromisoformat((event.get("start") or {}).get("dateTime"))
+                except (TypeError, ValueError):
+                    continue
+                if event_start == start:
+                    return {"type": "coaching", "text": "Такая запись на это время уже есть в календаре."}
         thread_id = self.sessions.chat_thread(chat_id)
         result = self.runner.run_turn(
             user_id=user_id,
@@ -377,7 +368,7 @@ class CortanaDialog:
 
     def handle_approval(self, chat_id: str | int, proposal_id: str, approved: bool) -> str:
         pending = self.sessions.get_pending_by_proposal(proposal_id)
-        if not pending:
+        if not pending or pending is not self.sessions.get_pending_by_chat(chat_id):
             return "Это предложение уже закрыто или устарело."
 
         result = self.runner.resume(thread_id=pending.thread_id, approved=approved)

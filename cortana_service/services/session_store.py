@@ -22,6 +22,7 @@ class SessionStore:
     pending_by_proposal: dict[str, PendingHitl] = field(default_factory=dict)
     last_text_by_chat: dict[str, str] = field(default_factory=dict)
     dialog_by_chat: dict[str, deque[str]] = field(default_factory=dict)
+    awaiting_event_day: dict[str, str] = field(default_factory=dict)
     awaiting_calendar_link: set[str] = field(default_factory=set)
     awaiting_schedule_constraints: set[str] = field(default_factory=set)
     awaiting_schedule_review: set[str] = field(default_factory=set)

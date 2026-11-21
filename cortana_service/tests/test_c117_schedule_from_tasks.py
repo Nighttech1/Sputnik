@@ -173,8 +173,8 @@ def test_clarify_when_no_tasks():
     assert proposal is None
 
 
-def test_handle_schedule_auto_apply_review_message():
-    """C-119: form-schedule auto-applies then returns «посмотри» coaching (no proposal type)."""
+def test_handle_schedule_waits_for_explicit_approval():
+    """A generated calendar schedule follows the same approval path as a single event."""
     sessions = SessionStore()
     dialog = CortanaDialog(api=MagicMock(), sessions=sessions)
     sessions.begin_schedule_constraints(1)
@@ -205,12 +205,11 @@ def test_handle_schedule_auto_apply_review_message():
     ):
         result = dialog.handle_schedule_from_tasks(1, "tg-1", "без ограничений")
 
-    assert result["type"] == "coaching"
-    assert "посмотри" in result["text"]
-    assert "3 слотов" in result["text"]
-    assert sessions.is_awaiting_schedule_review(1)
+    assert result["type"] == "proposal"
+    assert result["proposal_id"] == "p-auto-1"
+    assert sessions.get_pending_by_chat(1)
     run_turn.assert_called_once()
-    resume.assert_called_once_with(thread_id=sessions.chat_thread(1), approved=True)
+    resume.assert_not_called()
 
 
 def test_handle_schedule_apply_fail_honest():
@@ -241,8 +240,9 @@ def test_handle_schedule_apply_fail_honest():
         ),
     ):
         result = dialog.handle_schedule_from_tasks(2, "tg-2", "ок")
+        assert result["type"] == "proposal"
+        reply = dialog.handle_approval(2, result["proposal_id"], True)
 
-    assert result["type"] == "coaching"
-    assert "не смогла записать" in result["text"]
-    assert "уже поставила" not in result["text"].lower()
+    assert "gcal 403" in reply
+    assert "уже поставила" not in reply.lower()
     assert not sessions.is_awaiting_schedule_review(2)
