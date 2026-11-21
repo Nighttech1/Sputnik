@@ -27,7 +27,7 @@ def task_key(row: dict[str, str]) -> str:
 
 def render_schedule(plan: DayPlan, page: int = 0, *, brief: bool = False):
     heading = format_day_heading(datetime.combine(plan.day, time(), MSK))
-    lines = [f"{'Твой бриф' if brief else 'Твой план'} на {heading}."]
+    lines = [f"{'Твой бриф' if brief else 'Твой план'} на сегодня — {heading}."]
     if plan.unavailable:
         return "\n".join([*lines, "", "Не удалось загрузить план. Попробуй ещё раз чуть позже."]), None
     entries = [
@@ -77,8 +77,14 @@ def _find_task(spheres, day, key):
         if not isinstance(sphere, dict):
             continue
         month = (sphere.get("months") or {}).get(day.strftime("%Y-%m")) or {}
+        if not isinstance(month, dict):
+            continue
         for goal in month.get("goals") or []:
+            if not isinstance(goal, dict):
+                continue
             for week in goal.get("weeks") or []:
+                if not isinstance(week, dict):
+                    continue
                 for task in week.get("days") or []:
                     if not isinstance(task, dict):
                         continue
@@ -100,7 +106,7 @@ def set_completion(api: SputnikApiClient, key: str, day: date, done: bool, *, ta
         revision = snapshot.get("syncRevision")
         version = (snapshot.get("sectionVersions") or {}).get(section)
         if not isinstance(events, list) or type(revision) is not int or not isinstance(version, str):
-            raise ValueError("Не смогла получить актуальную версию календаря.")
+            raise ValueError("Не смогла получить актуальную версию списка.")
         if task:
             goal, week, item = _find_task(events, day, key)
             if bool(item.get("done")) == done:
@@ -110,8 +116,9 @@ def set_completion(api: SputnikApiClient, key: str, day: date, done: bool, *, ta
                 item["cortanaCompletedOn"] = day.isoformat()
             else:
                 item.pop("cortanaCompletedOn", None)
-            week["progress"] = int(100 * sum(bool(entry.get("done")) for entry in week["days"]) / len(week["days"]) + .5)
-            weeks = goal["weeks"]
+            days = [entry for entry in week["days"] if isinstance(entry, dict)]
+            week["progress"] = int(100 * sum(bool(entry.get("done")) for entry in days) / len(days) + .5)
+            weeks = [entry for entry in goal["weeks"] if isinstance(entry, dict)]
             goal["progress"] = int(sum((entry.get("progress") or 0) for entry in weeks) / len(weeks) + .5)
         else:
             matches = [
