@@ -75,30 +75,39 @@ jobs:
               key, _, value = pair.partition(b"=")
               if key in {b"TELEGRAM_PROXY_URL", b"TELEGRAM_BOT_TOKEN", b"TELEGRAM_BRIEF_CHAT_ID",
                          b"OPENAI_API_KEY", b"OPENAI_BASE_URL", b"CORTANA_TTS_ENABLED", b"SPUTNIK_API_URL",
-                         b"SPUTNIK_API_PASSWORD"}:
+                         b"SPUTNIK_API_PASSWORD", b"AI_API_KEY", b"POLZA_API_KEY", b"POLZA_BASE_URL",
+                         b"CORTANA_LLM_MODEL"}:
                   os.environ[os.fsdecode(key)] = os.fsdecode(value)
           os.initgroups(user.pw_name, user.pw_gid)
           os.setgid(user.pw_gid)
           os.setuid(user.pw_uid)
           os.environ["CORTANA_CHECKPOINT_DB"] = ":memory:"
           from cortana_service.bot.main import dialog, router
-          from cortana_service.bot.schedule_checklist import load_schedule, render_schedule, task_key
+          from urllib.parse import urlsplit
+          import re
+          from cortana_service.agent.llm_coach import _base_url, _llm_enabled, _model
+          from cortana_service.bot.schedule_checklist import load_schedule, render_schedule
+
+          hostname = urlsplit(_base_url()).hostname
+          provider = {"api.openai.com": "OpenAI API", "api.polza.ai": "Polza API"}.get(hostname, "custom API")
+          model = _model()
+          print("Telegram text inference:", provider if _llm_enabled() else "disabled")
+          print("Telegram configured model:", model if re.fullmatch(r"[a-zA-Z0-9/_:.-]{1,90}", model) else "custom")
 
           checklist_plan = load_schedule(dialog.api)
-          checklist_text, checklist_buttons = render_schedule(checklist_plan, brief=True)
+          checklist_text, checklist_buttons = render_schedule(checklist_plan)
           registered = any(h.callback.__name__ == "on_schedule_check" for h in router.callback_query.handlers)
           if checklist_plan.unavailable or not checklist_text or not registered:
               raise SystemExit("Checklist read, rendering, or callback registration failed.")
           print("Internal day card rendered. Checklist callback registered.")
           print("Current day scheduled items:", len(checklist_plan.slots))
-          print("Weekly tasks with buttons:", sum(bool(task_key(row)) for row in checklist_plan.task_rows))
-          if checklist_plan.task_rows and not checklist_buttons:
-              raise SystemExit("Weekly tasks were rendered without buttons.")
+          if bool(checklist_buttons) != any(slot.event_id for slot in checklist_plan.slots):
+              raise SystemExit("Calendar checklist does not match today's dated entries.")
+          if "Задачи недели" in checklist_text:
+              raise SystemExit("Undated tasks leaked into the calendar card.")
           print("Current day buttons:", "present" if checklist_buttons else "no checkable items")
           print("Telegram proxy:", "configured" if os.getenv("TELEGRAM_PROXY_URL") else "missing")
           print("Cortana API password:", "configured" if os.getenv("SPUTNIK_API_PASSWORD") else "missing")
-          from cortana_service.clients.sputnik_api import SputnikApiClient, SputnikApiError
-          from uuid import uuid4
           from datetime import datetime
           from cortana_service.services.day_plan import read_day_plan, requested_plan_day
           from cortana_service.services.human_voice import MSK
@@ -114,17 +123,13 @@ jobs:
           print("Google Calendar source:", "unavailable" if "Google Calendar" in plan.unavailable else "read OK")
           reply = dialog.handle_text("deployment-probe", "deployment-probe", "Что мне делать дальше?")
           print("Deployed dialog route:", "responded" if reply.get("type") == "coaching" and reply.get("text") else "failed")
-          for label, base in (("local", dialog.api.base_url), ("public", "https://sputnik.nighttech.ru")):
-              api = SputnikApiClient(base, api_password=str(uuid4()), timeout=8)
-              try:
-                  response = api._request("GET", "/api/cortana/context")
-              except SputnikApiError as exc:
-                  print(label, "invalid credential response:", exc.status_code)
-              except Exception as exc:
-                  print(label, "request failed:", type(exc).__name__)
-              else:
-                  print(label, "invalid credential response: accepted",
-                        "(context payload returned)" if "context" in response else "(unexpected payload)")
+          mixed = dialog.handle_text(
+              "deployment-probe", "deployment-probe",
+              "Можешь удалить тестовые задачи и собрать расписание на весь день?",
+          )
+          if mixed.get("type") != "coaching" or "точные названия и дату" not in mixed.get("text", ""):
+              raise SystemExit("Mixed deletion should ask for targets before proposing changes.")
+          print("Mixed calendar command: clarification verified")
           import asyncio
           import logging
           import os
