@@ -43,16 +43,34 @@ jobs:
           import subprocess
           import tempfile
           from pathlib import Path
-          from urllib.parse import urlsplit
+          from urllib.parse import parse_qs, quote, urlsplit
 
+          proxy = proxy.strip()
+          if any(ch in proxy for ch in "\r\n\0"):
+              raise SystemExit("Proxy secret must contain a single URL.")
           try:
-              url = urlsplit(proxy.strip())
-              valid = url.scheme in {"socks5", "socks4", "http", "https"} and url.hostname and url.port
+              url = urlsplit(proxy)
+              telegram_link = url.scheme == "tg" or url.hostname in {"t.me", "telegram.me"}
+              mode = (url.netloc if url.scheme == "tg" else url.path.strip("/")).lower()
+              if telegram_link and mode == "proxy":
+                  raise SystemExit("This is an MTProto link. Telegram Bot API requires SOCKS5 or HTTP.")
+              if telegram_link and mode == "socks":
+                  fields = parse_qs(url.query)
+                  host = fields.get("server", [""])[0]
+                  port = fields.get("port", [""])[0]
+                  user = fields.get("user", [""])[0]
+                  password = fields.get("pass", [""])[0]
+                  if ":" in host and not host.startswith("["):
+                      host = "[" + host + "]"
+                  auth = quote(user, safe="") + ":" + quote(password, safe="") + "@" if user else ""
+                  proxy = "socks5://" + auth + host + ":" + port
+                  url = urlsplit(proxy)
+              valid = (url.scheme in {"socks5", "socks4", "http", "https"} and url.hostname
+                       and (url.port or url.scheme in {"http", "https"}))
           except ValueError:
               valid = False
-          if not valid or any(ch in proxy for ch in "\r\n\0"):
-              raise SystemExit("Expected a complete Telegram proxy URL.")
-          proxy = proxy.strip()
+          if not valid:
+              raise SystemExit("Proxy format is unsupported. Use socks5://host:port or an HTTP(S) proxy URL.")
           env_path = Path("/opt/sputnik/cortana_service/.env").resolve(strict=True)
           if not env_path.is_file():
               raise SystemExit("Cortana environment file is missing.")
