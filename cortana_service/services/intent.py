@@ -113,7 +113,7 @@ def classify_intent(text: str) -> IntentKind:
     t = _lower(text)
     if any(w in t for w in ("перенес", "сдвинь")):
         return "reschedule"
-    if any(w in t for w in ("удали", "отмени событ", "убери из календар")):
+    if any(w in t for w in ("удали", "отмени событ", "убери из календар", "убери зада", "убрать зада")):
         return "delete"
     if wants_custom_schedule(text):
         return "schedule_batch"
@@ -254,6 +254,8 @@ def _query_for_event(text: str) -> str:
         "перенести",
         "сдвинь",
         "удали",
+        "удалить",
+        "убрать",
         "отмени",
         "убери",
         "встречу",
@@ -530,7 +532,7 @@ def build_proposal_from_message(
 
 
 def advice_text(text: str, context: dict[str, Any]) -> str | None:
-    if not wants_calendar_day(text):
+    if classify_intent(text) != "advise":
         return None
     internal = _internal_events(context)
     gcal = context.get("gcal_events") or []

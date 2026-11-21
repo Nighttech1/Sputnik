@@ -138,12 +138,25 @@ class CortanaDialog:
         plan_day = requested_plan_day(text, now.date())
         if next_step or plan_day is not None:
             plan = read_day_plan(self.api, plan_day or now.date(), include_google=False)
-            reply = plan.next_step(now) if next_step else plan.brief()
+            reply = plan.next_step(now) if next_step else plan.brief(include_undated=False)
             self.sessions.remember_dialog_turn(chat_id, user_text=text, assistant_text=reply)
             return {"type": "coaching", "text": reply}
 
-        if self.sessions.is_awaiting_schedule_constraints(chat_id):
+        intent = classify_intent(text)
+        if intent == "delete" and re.search(r"расписан|перепланир", text, re.I):
+            self.sessions.clear_schedule_constraints(chat_id)
+            return {
+                "type": "coaching",
+                "text": (
+                    "Сначала разберём, какие записи убрать. Пришли их точные названия и дату. "
+                    "После подтверждения удаления сможем собрать план на весь день."
+                ),
+            }
+
+        if self.sessions.is_awaiting_schedule_constraints(chat_id) and intent != "delete":
             return self.handle_schedule_from_tasks(chat_id, user_id, text)
+        if intent == "delete":
+            self.sessions.clear_schedule_constraints(chat_id)
 
         # C-119: after auto-applied month schedule — free text/voice → normal dialog
         if self.sessions.is_awaiting_schedule_review(chat_id):
@@ -190,7 +203,7 @@ class CortanaDialog:
             self.sessions.remember_dialog_turn(chat_id, assistant_text=reply["text"])
             return reply
 
-        if is_coach_question(text):
+        if intent == "none" and is_coach_question(text):
             out = {"type": "coaching", "text": llm_coaching_reply(text, ctx)}
             self.sessions.remember_dialog_turn(chat_id, assistant_text=out["text"])
             return out
@@ -214,6 +227,11 @@ class CortanaDialog:
 
         proposal = build_proposal_from_message(text, ctx)
         # short confirmations refer to previous ask — retry previous, don't glue into title
+        if proposal is None and intent == "delete":
+            return {
+                "type": "coaching",
+                "text": "Не нашла запись для удаления. Пришли её точное название и дату.",
+            }
         if proposal is None and prev:
             low = text.lower()
             if any(w in low for w in ("разов", "только сегодня", "давай", "ок", "хорошо", "да")):

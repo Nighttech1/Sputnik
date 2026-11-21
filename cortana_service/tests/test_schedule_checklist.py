@@ -42,8 +42,10 @@ class ScheduleChecklistTests(TestCase):
         api = Calendar(day)
         text, keyboard = render_schedule(load_schedule(api), brief=True)
         self.assertIn("Готово 1 из 2", text)
-        self.assertIn("☐ 13:00–14:00 — Лендлорд · Работа", text)
-        self.assertIn("✅ 18:00–19:00 — Вернатун", text)
+        self.assertNotIn("Лендлорд", text)
+        self.assertNotIn("Вернатун", text)
+        self.assertIn("☐ 13:00–14:00 — Лендлорд · Работа", keyboard.inline_keyboard[0][0].text)
+        self.assertIn("✅ 18:00–19:00 — Вернатун", keyboard.inline_keyboard[1][0].text)
         first = keyboard.inline_keyboard[0][0]
         self.assertLessEqual(len(first.callback_data.encode()), 64)
         set_completion(api, event_key("one"), day, True)
@@ -62,3 +64,26 @@ class ScheduleChecklistTests(TestCase):
         with self.assertRaises(ValueError):
             set_completion(api, event_key("one"), yesterday, True)
         self.assertFalse(api.writes)
+
+    def test_schedule_only_uses_current_day_and_brief_can_show_weekly_tasks(self):
+        day = datetime.now(MSK).date()
+        api = Calendar(day)
+        api.events.append({"id": "tomorrow", "title": "Чужая дата",
+                           "start": f"{day + timedelta(days=1)}T10:00:00+03:00"})
+        plan = load_schedule(api)
+        plan.task_rows = [{
+            "sphere_id": "s", "goal_id": "g", "week_id": "w", "id": "t",
+            "sphere": "Работа", "goal": "Цель", "text": "Без даты", "done": "0",
+        }]
+        text, keyboard = render_schedule(plan)
+        self.assertIn("Готово 1 из 2", text)
+        self.assertEqual(len(keyboard.inline_keyboard), 2)
+        self.assertNotIn("Без даты", text)
+        self.assertNotIn("Чужая дата", str(keyboard))
+        _, brief = render_schedule(plan, brief=True)
+        self.assertIn("Без даты", brief.inline_keyboard[-1][0].text)
+
+        plan.slots.clear()
+        text, keyboard = render_schedule(plan)
+        self.assertIn("На сегодня в календаре ничего нет", text)
+        self.assertIsNone(keyboard)

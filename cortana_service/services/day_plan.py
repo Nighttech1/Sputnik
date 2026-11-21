@@ -31,12 +31,17 @@ def requested_plan_day(text: str, today: date) -> date | None:
         re.search(r"\b(?:сегодня|на (?:этот )?день)\b", text)
         and re.search(r"\b(?:задач\w*|дела|дел)\b", text)
         and re.search(r"\b(?:остал\w*|сделать|покажи|скажи|каки[ея]|какая|список)\b", text)
-        and not re.search(r"\b(?:добавь|удали|перенеси|создай|отметь)\b", text)
+        and not re.search(r"\b(?:добавь|удали(?:ть)?|убери|убрать|перенеси|создай|отметь)\b", text)
     ):
         return today
+    whole_day = re.fullmatch(
+        r"(?:(?:покажи|скажи) |какое у меня )?расписание(?: у меня)?"
+        r"(?: (?:на )?(сегодня|завтра))?(?: на (?:весь|целый) день)?", text,
+    )
+    if whole_day:
+        return today + timedelta(days=int(whole_day[1] == "завтра"))
     if not re.fullmatch(
-        r"(?:(?:какое у меня |покажи |скажи )?расписание"
-        r"|(?:какие у меня |покажи )?задачи"
+        r"(?:(?:какие у меня |покажи )?задачи"
         r"|(?:покажи |какой у меня )?план"
         r"|что у меня)(?: (?:на )?(?:сегодня|завтра))?", text
     ):
@@ -81,7 +86,7 @@ class DayPlan:
     unavailable: list[str]
     task_rows: list[dict[str, str]] = field(default_factory=list)
 
-    def brief(self) -> str:
+    def brief(self, *, include_undated: bool = True) -> str:
         heading = format_day_heading(datetime.combine(self.day, time(), MSK))
         lines = [f"План на {heading}", "", "📅 Расписание"]
         events = [slot.label() for slot in self.slots if not slot.task]
@@ -97,7 +102,7 @@ class DayPlan:
         if not tasks:
             lines.append("В «Спутнике» нет задач на эту дату." if "Спутник" not in self.unavailable
                          else "Список задач сейчас недоступен.")
-        if self.undated:
+        if include_undated and self.undated:
             lines += ["", "Задачи из плана без даты", *(f"• {title}" for title in self.undated)]
         if self.unavailable:
             lines += ["", self.source_notice()]

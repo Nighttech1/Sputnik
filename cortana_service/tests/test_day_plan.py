@@ -64,3 +64,20 @@ def test_explicit_date_for_calendar_write_and_relative_plan_read():
     )
     assert result.gcal_operations[0].params["start_iso"] == "2026-11-22T17:00:00+03:00"
     assert requested_plan_day("Покажи расписание на завтра", date(2026, 11, 21)) == date(2026, 11, 22)
+
+
+def test_mixed_voice_delete_and_replan_asks_for_targets_without_coaching():
+    api = MagicMock()
+    dialog = CortanaDialog(api=api)
+    dialog.sessions.begin_schedule_constraints(1)
+    text = "Можешь удалить эти мокапные задачи? Мне нужно расписание на весь день, не только до 10 утра."
+    reply = dialog.handle_text(1, "tg-1", text)
+    assert "точные названия и дату" in reply["text"]
+    assert "После подтверждения" in reply["text"]
+    api.get_context.assert_not_called()
+
+
+def test_full_day_calendar_request_matches_tomorrow():
+    today = date(2026, 11, 21)
+    assert requested_plan_day("Кортана, покажи расписание на завтра на весь день", today) == date(2026, 11, 22)
+    assert requested_plan_day("Можешь удалить задачи сегодня, какие остались?", today) is None

@@ -33,13 +33,15 @@ def render_schedule(plan: DayPlan, page: int = 0, *, brief: bool = False):
     entries = [
         ("В календаре", slot.done, slot.label(), slot.project, "event", event_key(slot.event_id) if slot.event_id else "")
         for slot in plan.slots
-    ] + [
-        ("Задачи недели без даты", row["done"] == "1", row["text"],
-         " / ".join(filter(None, (row["sphere"], row["goal"]))), "task", task_key(row))
-        for row in plan.task_rows
     ]
+    if brief:
+        entries += [
+            ("Задачи недели без даты", row["done"] == "1", row["text"],
+             " / ".join(filter(None, (row["sphere"], row["goal"]))), "task", task_key(row))
+            for row in plan.task_rows
+        ]
     if not entries:
-        return "\n".join([*lines, "", "На сегодня встреч нет. Список задач недели тоже пуст."]), None
+        return "\n".join([*lines, "", "На сегодня в календаре ничего нет."]), None
     pages = (len(entries) + PAGE_SIZE - 1) // PAGE_SIZE
     page = min(max(0, page), pages - 1)
     lines += [f"Готово {sum(entry[1] for entry in entries)} из {len(entries)}."]
@@ -53,10 +55,11 @@ def render_schedule(plan: DayPlan, page: int = 0, *, brief: bool = False):
         mark = "✅" if done else "☐"
         label = " ".join(title.split())[:220]
         project = f" · {' '.join(detail.split())[:100]}" if detail else ""
-        lines.append(f"{mark} {label}{project}")
-        if key:
+        if not key:
+            lines.append(f"{mark} {label}{project}")
+        else:
             action = ("untask" if done else "task") if source == "task" else ("undo" if done else "done")
-            button_label = f"{label}{project}"[:49]
+            button_label = f"{label}{project}"
             rows.append([InlineKeyboardButton(text=f"{mark} {button_label}",
                                               callback_data=f"{prefix}:{page}:{action}:{key}")])
     if pages > 1:
