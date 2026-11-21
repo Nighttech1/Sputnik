@@ -74,7 +74,7 @@ jobs:
           for pair in pairs:
               key, _, value = pair.partition(b"=")
               if key in {b"TELEGRAM_PROXY_URL", b"TELEGRAM_BOT_TOKEN", b"TELEGRAM_BRIEF_CHAT_ID",
-                         b"OPENAI_API_KEY", b"CORTANA_TTS_ENABLED", b"SPUTNIK_API_URL",
+                         b"OPENAI_API_KEY", b"OPENAI_BASE_URL", b"CORTANA_TTS_ENABLED", b"SPUTNIK_API_URL",
                          b"SPUTNIK_API_PASSWORD"}:
                   os.environ[os.fsdecode(key)] = os.fsdecode(value)
           os.initgroups(user.pw_name, user.pw_gid)
@@ -82,7 +82,7 @@ jobs:
           os.setuid(user.pw_uid)
           os.environ["CORTANA_CHECKPOINT_DB"] = ":memory:"
           from cortana_service.bot.main import dialog, router
-          from cortana_service.bot.schedule_checklist import load_schedule, render_schedule
+          from cortana_service.bot.schedule_checklist import load_schedule, render_schedule, task_key
 
           checklist_plan = load_schedule(dialog.api)
           checklist_text, checklist_buttons = render_schedule(checklist_plan, brief=True)
@@ -91,16 +91,25 @@ jobs:
               raise SystemExit("Checklist read, rendering, or callback registration failed.")
           print("Internal day card rendered. Checklist callback registered.")
           print("Current day scheduled items:", len(checklist_plan.slots))
-          print("Current day buttons:", "present" if checklist_buttons else "no events with buttons")
+          print("Weekly tasks with buttons:", sum(bool(task_key(row)) for row in checklist_plan.task_rows))
+          if checklist_plan.task_rows and not checklist_buttons:
+              raise SystemExit("Weekly tasks were rendered without buttons.")
+          print("Current day buttons:", "present" if checklist_buttons else "no checkable items")
           print("Telegram proxy:", "configured" if os.getenv("TELEGRAM_PROXY_URL") else "missing")
           print("Cortana API password:", "configured" if os.getenv("SPUTNIK_API_PASSWORD") else "missing")
           from cortana_service.clients.sputnik_api import SputnikApiClient, SputnikApiError
           from uuid import uuid4
           from datetime import datetime
-          from cortana_service.services.day_plan import read_day_plan
+          from cortana_service.services.day_plan import read_day_plan, requested_plan_day
           from cortana_service.services.human_voice import MSK
 
-          plan = read_day_plan(dialog.api, datetime.now(MSK).date())
+          day = datetime.now(MSK).date()
+          if requested_plan_day("Привет! Скажи, какая у меня сегодня задача осталась на этот день?", day) != day:
+              raise SystemExit("The voice checklist query was not recognized.")
+          if not any(h.callback.__name__ == "on_voice" for h in router.message.handlers):
+              raise SystemExit("Telegram voice handler was not registered.")
+          print("Voice handler and today query: registered and matched")
+          plan = read_day_plan(dialog.api, day, include_google=False)
           print("Sputnik plan source:", "unavailable" if "Спутник" in plan.unavailable else "read OK")
           print("Google Calendar source:", "unavailable" if "Google Calendar" in plan.unavailable else "read OK")
           reply = dialog.handle_text("deployment-probe", "deployment-probe", "Что мне делать дальше?")
@@ -136,7 +145,7 @@ jobs:
                       await bot.get_me()
                   print("Telegram API: connected")
               except Exception as exc:
-                  print("Telegram API: unavailable", type(exc).__name__)
+                  raise SystemExit(f"Telegram API unavailable: {type(exc).__name__}")
 
           asyncio.run(telegram_connectivity())
           print("Scheduled briefs:", "configured" if os.getenv("TELEGRAM_BRIEF_CHAT_ID") else "chat ID missing")

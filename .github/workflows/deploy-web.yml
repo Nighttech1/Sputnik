@@ -1,0 +1,56 @@
+name: Deploy Sputnik web
+on:
+  push:
+    branches: [main]
+    paths: ['apps/sputnik-life-os/src/components/ui/animated-shader-background.tsx']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: sputnik-web-production
+  cancel-in-progress: false
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Build React
+        working-directory: apps/sputnik-life-os
+        run: |
+          npm ci
+          npm run build
+          test -s dist/index.html
+          if grep -Eq 'localhost:3099|127\.0\.0\.1:3099' dist/assets/*.js; then
+            exit 1
+          fi
+      - name: Publish validated bundle
+        shell: bash
+        env:
+          VPS_HOST: ${{ secrets.INFINITYS_DOOR_VPS_HOST }}
+          VPS_USER: ${{ secrets.INFINITYS_DOOR_VPS_USER }}
+          VPS_KEY: ${{ secrets.INFINITYS_DOOR_VPS_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.BM_VPS_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          tmp_dir=$(mktemp -d)
+          trap 'rm -rf -- "$tmp_dir"' EXIT
+          test -n "$VPS_KEY" && test -n "$KNOWN_HOSTS"
+          printf '%s\n' "$VPS_KEY" | tr -d '\r' > "$tmp_dir/key"
+          printf '%s\n' "$KNOWN_HOSTS" | tr -d '\r' > "$tmp_dir/known_hosts"
+          unset VPS_KEY KNOWN_HOSTS
+          opts=(-i "$tmp_dir/key" -o IdentitiesOnly=yes -o BatchMode=yes
+                -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$tmp_dir/known_hosts" -o ConnectTimeout=15)
+          target="$VPS_USER@$VPS_HOST"
+          release="$(date -u +%Y%m%d%H%M%S)-${GITHUB_SHA:0:8}"
+          tar -czf "$tmp_dir/sputnik-$release.tar.gz" -C apps/sputnik-life-os/dist .
+          scp -P 22 "${opts[@]}" "$tmp_dir/sputnik-$release.tar.gz" "$target:/tmp/"
+          scp -P 22 "${opts[@]}" scripts/publish-sputnik-web.sh "$target:/tmp/publish-sputnik-$release.sh"
+          ssh -T -p 22 "${opts[@]}" "$target" "if [ \$(id -u) = 0 ]; then bash /tmp/publish-sputnik-$release.sh $release; else sudo -n bash /tmp/publish-sputnik-$release.sh $release; fi"
+          curl -fsS --max-time 15 -o /dev/null https://sputnik.nighttech.ru/

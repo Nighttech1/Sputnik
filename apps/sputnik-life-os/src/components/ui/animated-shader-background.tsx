@@ -74,9 +74,15 @@ export function AnimatedShaderBackground() {
     const container = containerRef.current
     if (!container) return
 
+    let renderer: THREE.WebGLRenderer
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false })
+    } catch {
+      container.classList.add('shader-splash--static')
+      return
+    }
     const scene = new THREE.Scene()
     const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false })
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))
     container.appendChild(renderer.domElement)
 

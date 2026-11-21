@@ -1,9 +1,6 @@
 name: Deploy Sputnik Cortana
 
 on:
-  push:
-    branches: [main]
-    paths: ['cortana_service/bot/schedule_checklist.py']
   workflow_dispatch:
     inputs:
       publish:
@@ -34,5 +31,5 @@ jobs:
           DEPLOY_USER: ${{ secrets.INFINITYS_DOOR_VPS_USER }}
           DEPLOY_SSH_KEY: ${{ secrets.INFINITYS_DOOR_VPS_SSH_KEY }}
           DEPLOY_KNOWN_HOSTS: ${{ secrets.BM_VPS_KNOWN_HOSTS }}
-          PUBLISH: ${{ github.event_name == 'push' || inputs.publish }}
+          PUBLISH: ${{ inputs.publish }}
         run: bash scripts/deploy-cortana-actions.sh
