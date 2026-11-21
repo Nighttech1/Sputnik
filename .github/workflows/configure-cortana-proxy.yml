@@ -40,6 +40,7 @@ jobs:
           unset VPS_KEY KNOWN_HOSTS TELEGRAM_PROXY
           cat >>"$run_dir/remote.py" <<'PY'
           import os
+          import shlex
           import subprocess
           import tempfile
           from pathlib import Path
@@ -49,18 +50,36 @@ jobs:
           if any(ch in proxy for ch in "\r\n\0"):
               raise SystemExit("Proxy secret must contain a single URL.")
           try:
+              source = shlex.split(proxy) if proxy.startswith(("-", '"', "'")) else [proxy]
+              scheme = "socks5"
+              flags = {"--proxy": "http", "-x": "http", "--socks5": "socks5",
+                       "--socks5-hostname": "socks5", "--socks4": "socks4"}
+              if len(source) == 2 and source[0] in flags:
+                  scheme, proxy = flags[source[0]], source[1]
+              elif len(source) == 1:
+                  proxy = source[0]
+                  flag, equal, value = proxy.partition("=")
+                  if equal and flag in flags:
+                      scheme, proxy = flags[flag], value
+                  elif proxy.startswith("--"):
+                      raise SystemExit("Unrecognized double-dash option. Store only the proxy address or a supported curl proxy option.")
+              else:
+                  raise SystemExit("Store a single proxy address or a curl proxy option and address.")
+              proxy = proxy.removeprefix("//")
               if "://" not in proxy and not any(ch.isspace() for ch in proxy):
                   parts = proxy.split(":", 3)
                   if len(parts) == 4 and parts[1].isdigit() and "@" not in proxy:
                       host, port, user, password = parts
-                      proxy = "socks5://" + quote(user, safe="") + ":" + quote(password, safe="") + "@" + host + ":" + port
+                      proxy = scheme + "://" + quote(user, safe="") + ":" + quote(password, safe="") + "@" + host + ":" + port
                   else:
-                      proxy = "socks5://" + proxy
+                      proxy = scheme + "://" + proxy
               if proxy.startswith("socks5h://"):
                   proxy = "socks5://" + proxy[len("socks5h://"):]
               url = urlsplit(proxy)
               telegram_link = url.scheme == "tg" or url.hostname in {"t.me", "telegram.me"}
               mode = (url.netloc if url.scheme == "tg" else url.path.strip("/")).lower()
+              if url.scheme in {"vless", "vmess", "trojan", "ss", "ssr", "hysteria", "hysteria2"}:
+                  raise SystemExit("This is a VPN client link. The bot needs the SOCKS5 or HTTP listener address.")
               if telegram_link and mode == "proxy":
                   raise SystemExit("This is an MTProto link. Telegram Bot API requires SOCKS5 or HTTP.")
               if telegram_link and mode == "socks":
