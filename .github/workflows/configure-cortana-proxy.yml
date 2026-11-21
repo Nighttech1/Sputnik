@@ -49,6 +49,15 @@ jobs:
           if any(ch in proxy for ch in "\r\n\0"):
               raise SystemExit("Proxy secret must contain a single URL.")
           try:
+              if "://" not in proxy and not any(ch.isspace() for ch in proxy):
+                  parts = proxy.split(":", 3)
+                  if len(parts) == 4 and parts[1].isdigit() and "@" not in proxy:
+                      host, port, user, password = parts
+                      proxy = "socks5://" + quote(user, safe="") + ":" + quote(password, safe="") + "@" + host + ":" + port
+                  else:
+                      proxy = "socks5://" + proxy
+              if proxy.startswith("socks5h://"):
+                  proxy = "socks5://" + proxy[len("socks5h://"):]
               url = urlsplit(proxy)
               telegram_link = url.scheme == "tg" or url.hostname in {"t.me", "telegram.me"}
               mode = (url.netloc if url.scheme == "tg" else url.path.strip("/")).lower()
