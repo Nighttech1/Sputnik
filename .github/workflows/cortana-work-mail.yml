@@ -1,0 +1,40 @@
+name: Cortana Work
+on:
+  issues:
+    types: [opened]
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/cortana-work-mail.yml'
+      - 'scripts/work-mail-actions.sh'
+      - 'cortana_service/work_mail.py'
+      - 'cortana_service/work_envelope.py'
+  workflow_dispatch:
+permissions: {}
+jobs:
+  mail:
+    if: >-
+      github.repository == 'Nighttech1/Sputnik' && github.event.repository.private &&
+      github.event.sender.id == 275285519 &&
+      (github.event_name != 'issues' ||
+      (github.event.issue.user.id == 275285519 && github.event.issue.title == 'Sputnik Work v1'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Install or deliver owner request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ github.event.issue.number }}
+          MODE: ${{ github.event_name == 'issues' && 'receive' || 'install' }}
+          DEPLOY_HOST: ${{ secrets.INFINITYS_DOOR_VPS_HOST }}
+          DEPLOY_USER: ${{ secrets.INFINITYS_DOOR_VPS_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.INFINITYS_DOOR_VPS_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.BM_VPS_KNOWN_HOSTS }}
+        run: bash scripts/work-mail-actions.sh "$MODE"
