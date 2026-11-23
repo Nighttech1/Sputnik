@@ -243,3 +243,51 @@ def rename_titles(api, request):
             record["updatedAt"] = datetime.now(MSK).isoformat()
     save_changes(api, dump, original)
     return {"status": "saved-and-read-back", "updated": len(updates)}
+
+
+def calendar_plan(dump, first):
+    lower = datetime.combine(first, time(), MSK)
+    return {"revision": dump["syncRevision"], "events": [
+        event for event in dump["calendar_events"] if not event.get("allDay")
+        and (times := interval(event)) and times[1] > lower
+    ]}
+
+
+def reschedule_tasks(api, request):
+    moves = request["moves"]
+    if not isinstance(moves, list) or not 1 <= len(moves) <= 100:
+        raise ValueError("Укажи от 1 до 100 переносов.")
+    dump = api._request("GET", "/api/sync")
+    if type(request["revision"]) is not int or request["revision"] != dump["syncRevision"]:
+        raise ValueError("Расписание изменилось. Перечитай календарь перед записью.")
+    original = deepcopy({section: dump[section] for section in SECTIONS})
+    events = dump["calendar_events"]
+    now = datetime.now(MSK)
+    changed = set()
+    for move in moves:
+        event = find(events, move["id"], "слот дневной задачи")
+        if (event["id"] in changed or event.get("kind") != "task" or event.get("allDay")
+                or event.get("status") == "done" or event.get("start") != move["old_start"]
+                or event.get("end") != move["old_end"]):
+            raise ValueError("Слот изменился или недоступен для переноса.")
+        old_start, old_end = interval(event)
+        start, end = timestamp(move["start"]), timestamp(move["end"])
+        if (min(start, old_start) <= now or start.date() != old_start.date()
+                or end.date() != old_end.date() or end - start != old_end - old_start):
+            raise ValueError("Перенос должен сохранить дату и длительность будущей задачи.")
+        for field, value in (("start", start), ("end", end)):
+            if datetime.fromisoformat(event[field]).tzinfo is None:
+                value = value.replace(tzinfo=None)
+            event[field] = value.isoformat()
+        event["updatedAt"] = now.isoformat()
+        changed.add(event["id"])
+    gap = timedelta(minutes=15)
+    for event in events:
+        if event["id"] not in changed:
+            continue
+        start, end = interval(event)
+        for neighbor in calendar_in_window(events, start - gap, end + gap):
+            if neighbor["id"] != event["id"] and not neighbor.get("allDay"):
+                raise ValueError(f"Меньше 15 минут между «{event['title']}» и «{neighbor['title']}».")
+    save_changes(api, dump, original)
+    return {"status": "saved-and-read-back", "updated": len(changed)}

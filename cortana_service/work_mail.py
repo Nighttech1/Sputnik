@@ -15,7 +15,9 @@ from urllib.parse import urlsplit
 from cortana_service.clients.sputnik_api import SputnikApiClient, SputnikApiError
 from cortana_service.services.day_plan import read_day_plan
 from cortana_service.services.human_voice import MSK
-from cortana_service.weekly_plan import rename_titles, save_plan, short_title, snapshot, title_audit, window
+from cortana_service.weekly_plan import (
+    calendar_plan, rename_titles, reschedule_tasks, save_plan, short_title, snapshot, title_audit, window,
+)
 from cortana_service.work_envelope import identity, seal, unseal
 from cortana_service.work_plan import OPERATIONS, apply_operation, catalog
 
@@ -59,6 +61,10 @@ def execute(api, command, fields, request_id):
         return title_audit(api._request("GET", "/api/sync"), date.fromisoformat(fields[0]))
     if command == "rename-task-titles" and len(fields) == 1:
         return rename_titles(api, json.loads(fields[0]))
+    if command == "calendar-plan" and len(fields) == 1:
+        return calendar_plan(api._request("GET", "/api/sync"), date.fromisoformat(fields[0]))
+    if command == "reschedule-tasks" and len(fields) == 1:
+        return reschedule_tasks(api, json.loads(fields[0]))
     if command in ("day", "next", "events"):
         if len(fields) > (0 if command == "next" else 1):
             raise ValueError("Уточни дату запроса.")
@@ -128,7 +134,7 @@ def process(state, encoded):
         db.commit()
         try:
             fields = req.get("fields", [])
-            limit = 24_000 if req.get("command") in {"apply-week-plan", "rename-task-titles"} else 500
+            limit = 24_000 if req.get("command") in {"apply-week-plan", "rename-task-titles", "reschedule-tasks"} else 500
             if not isinstance(fields, list) or not all(isinstance(s, str) and len(s) <= limit for s in fields):
                 raise ValueError("Неверные параметры.")
             result = execute(client(), req["command"], fields, rid)
