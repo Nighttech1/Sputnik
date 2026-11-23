@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import time
@@ -52,6 +53,15 @@ def save_section(api, dump, section):
 
 def execute(api, command, fields, request_id):
     now = datetime.now(MSK)
+    if command == "backup-status" and not fields:
+        result = subprocess.run(
+            ["systemctl", "show", "sputnik-daily-backup.timer", "-p", "UnitFileState",
+             "-p", "ActiveState", "-p", "NextElapseUSecRealtime"],
+            check=True, capture_output=True, text=True, timeout=8,
+        )
+        timer = dict(line.split("=", 1) for line in result.stdout.splitlines() if "=" in line)
+        path = Path("/var/lib/sputnik-daily-backup/status.json")
+        return {"timer": timer, "snapshot": json.loads(path.read_text()) if path.is_file() else None}
     if command == "week-plan" and len(fields) == 2:
         lower, upper = window(*fields)
         return snapshot(api._request("GET", "/api/sync"), lower, upper)

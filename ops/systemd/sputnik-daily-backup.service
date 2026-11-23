@@ -1,0 +1,13 @@
+[Unit]
+Description=Create a verified SQLite backup of Sputnik
+
+[Service]
+Type=oneshot
+UMask=0077
+ExecStart=/usr/bin/python3 /usr/local/libexec/sputnik-daily-backup.py
+TimeoutStartSec=3min
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/backups/sputnik/daily /var/lib/sputnik-daily-backup

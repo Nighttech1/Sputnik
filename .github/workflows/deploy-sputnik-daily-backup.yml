@@ -1,0 +1,44 @@
+name: Deploy Sputnik daily database backup
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/deploy-sputnik-daily-backup.yml'
+      - 'scripts/sputnik-daily-backup.py'
+      - 'scripts/install-sputnik-daily-backup.sh'
+      - 'ops/systemd/sputnik-daily-backup.*'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: sputnik-daily-backup-production
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install and verify backup on VPS
+        shell: bash
+        env:
+          VPS_HOST: ${{ secrets.INFINITYS_DOOR_VPS_HOST }}
+          VPS_USER: ${{ secrets.INFINITYS_DOOR_VPS_USER }}
+          VPS_KEY: ${{ secrets.INFINITYS_DOOR_VPS_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.BM_VPS_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          tmp=$(mktemp -d)
+          trap 'rm -rf -- "$tmp"' EXIT
+          test -n "$VPS_KEY" && test -n "$KNOWN_HOSTS"
+          printf '%s\n' "$VPS_KEY" | tr -d '\r' > "$tmp/key"
+          printf '%s\n' "$KNOWN_HOSTS" | tr -d '\r' > "$tmp/known_hosts"
+          unset VPS_KEY KNOWN_HOSTS
+          opts=(-i "$tmp/key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes
+                -o "UserKnownHostsFile=$tmp/known_hosts" -o ConnectTimeout=15)
+          tar -cf "$tmp/backup.tar" -C scripts install-sputnik-daily-backup.sh sputnik-daily-backup.py \
+              -C ../ops/systemd sputnik-daily-backup.service sputnik-daily-backup.timer
+          ssh -T "${opts[@]}" "$VPS_USER@$VPS_HOST" 'umask 077; tmp=$(mktemp -d); trap '\''rm -rf -- "$tmp"'\'' EXIT; tar -xf - -C "$tmp" && sudo -n bash "$tmp/install-sputnik-daily-backup.sh"' < "$tmp/backup.tar"

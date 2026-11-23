@@ -136,7 +136,12 @@ def save_plan(api, request):
                 weeks.append(week)
         days = week.setdefault("days", [])
         for row in group["tasks"]:
-            if timestamp(row["start"]).strftime("%Y-%m") != month:
+            timed = "start" in row or "end" in row
+            if timed and not ("start" in row and "end" in row):
+                raise ValueError("Передай время начала и окончания вместе.")
+            if not timed and row.get("event_id"):
+                raise ValueError("Календарный слот требует времени начала и окончания.")
+            if timed and timestamp(row["start"]).strftime("%Y-%m") != month:
                 raise ValueError("Дата дневной задачи должна относиться к месяцу её цели.")
             title = require_title(row["title"])
             matches = [day for day in days if day.get("text") == title]
@@ -158,7 +163,7 @@ def save_plan(api, request):
                      "weekId": week["id"], "dayTaskId": task["id"]}
             if goal.get("yearlyGoalId"):
                 links["yearlyGoalId"] = goal["yearlyGoalId"]
-            event_id = slot(events, row, lower, upper, links)
+            event_id = slot(events, row, lower, upper, links) if timed else None
             assignments.append({"week_id": week["id"], "task_id": task["id"], "event_id": event_id})
 
     saved = save_changes(api, dump, original)
