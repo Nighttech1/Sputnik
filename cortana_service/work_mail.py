@@ -15,7 +15,7 @@ from urllib.parse import urlsplit
 from cortana_service.clients.sputnik_api import SputnikApiClient, SputnikApiError
 from cortana_service.services.day_plan import read_day_plan
 from cortana_service.services.human_voice import MSK
-from cortana_service.weekly_plan import save_plan, snapshot, window
+from cortana_service.weekly_plan import rename_titles, save_plan, short_title, snapshot, title_audit, window
 from cortana_service.work_envelope import identity, seal, unseal
 from cortana_service.work_plan import OPERATIONS, apply_operation, catalog
 
@@ -55,6 +55,10 @@ def execute(api, command, fields, request_id):
         return snapshot(api._request("GET", "/api/sync"), lower, upper)
     if command == "apply-week-plan" and len(fields) == 1:
         return save_plan(api, json.loads(fields[0]))
+    if command == "task-title-audit" and len(fields) == 1:
+        return title_audit(api._request("GET", "/api/sync"), date.fromisoformat(fields[0]))
+    if command == "rename-task-titles" and len(fields) == 1:
+        return rename_titles(api, json.loads(fields[0]))
     if command in ("day", "next", "events"):
         if len(fields) > (0 if command == "next" else 1):
             raise ValueError("Уточни дату запроса.")
@@ -76,6 +80,8 @@ def execute(api, command, fields, request_id):
         command, fields = "add-event", [PROBE_TITLE, PROBE_START, PROBE_END]
     if command not in OPERATIONS or len(fields) != len(OPERATIONS[command]):
         raise ValueError("Неизвестная операция или неверное число параметров.")
+    if command == "add-task":
+        short_title(fields[-1])
     dump = api._request("GET", "/api/sync")
     section, summary = apply_operation(dump, command, fields, request_id)
     save_section(api, dump, section)
@@ -122,7 +128,7 @@ def process(state, encoded):
         db.commit()
         try:
             fields = req.get("fields", [])
-            limit = 24_000 if req.get("command") == "apply-week-plan" else 500
+            limit = 24_000 if req.get("command") in {"apply-week-plan", "rename-task-titles"} else 500
             if not isinstance(fields, list) or not all(isinstance(s, str) and len(s) <= limit for s in fields):
                 raise ValueError("Неверные параметры.")
             result = execute(client(), req["command"], fields, rid)

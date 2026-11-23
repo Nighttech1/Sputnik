@@ -1,5 +1,6 @@
 """Read and update a bounded planning window using existing Sputnik records."""
 
+import re
 from copy import deepcopy
 from datetime import date, datetime, time, timedelta
 from uuid import uuid4
@@ -8,6 +9,14 @@ from cortana_service.services.human_voice import MSK
 from cortana_service.work_plan import find, require_title, timestamp
 
 SECTIONS = ("spheres", "calendar_events")
+WORD = re.compile(r"[^\W_]+(?:[-’'][^\W_]+)*")
+
+
+def short_title(raw):
+    title = require_title(raw)
+    if not 1 <= len(WORD.findall(title)) <= 6:
+        raise ValueError("Название дневной задачи должно содержать от одного до шести слов.")
+    return title
 
 
 def window(first, last):
@@ -138,8 +147,13 @@ def save_plan(api, request):
             elif matches:
                 task = matches[0]
             else:
-                task = {"id": str(uuid4()), "text": title, "done": False}
+                task = {"id": str(uuid4()), "text": short_title(title), "done": False}
                 days.append(task)
+            if "description" in row:
+                description = row["description"]
+                if not isinstance(description, str) or len(description) > 4_000:
+                    raise ValueError("Описание дневной задачи должно быть текстом до 4 000 символов.")
+                append_detail(task, description.strip())
             links = {"sphereId": sphere["id"], "monthlyGoalId": goal["id"],
                      "weekId": week["id"], "dayTaskId": task["id"]}
             if goal.get("yearlyGoalId"):
@@ -147,6 +161,11 @@ def save_plan(api, request):
             event_id = slot(events, row, lower, upper, links)
             assignments.append({"week_id": week["id"], "task_id": task["id"], "event_id": event_id})
 
+    saved = save_changes(api, dump, original)
+    return {"status": "saved-and-read-back" if saved else "already-present", "assignments": assignments}
+
+
+def save_changes(api, dump, original):
     changes = {section: dump[section] for section in SECTIONS if dump[section] != original[section]}
     if changes:
         result = api._request("PUT", "/api/sync", json={
@@ -158,4 +177,69 @@ def save_plan(api, request):
         actual = api._request("GET", "/api/sync")
         if any(actual[section] != values for section, values in changes.items()):
             raise ValueError("Не удалось подтвердить состояние после записи. Перечитай неделю.")
-    return {"status": "saved-and-read-back" if changes else "already-present", "assignments": assignments}
+    return bool(changes)
+
+
+def append_detail(record, detail):
+    description = record.get("description") or ""
+    if detail and detail not in description:
+        record["description"] = f"{description}\n\n{detail}" if description else detail
+
+
+def title_records(dump, first):
+    lower = datetime.combine(first, time(), MSK)
+    events = [event for event in dump["calendar_events"] if event.get("kind") == "task"]
+    future = [event for event in events if (times := interval(event)) and times[0] >= lower]
+    scheduled_ids = {event.get("dayTaskId") for event in events}
+    future_ids = {event.get("dayTaskId") for event in future}
+    for event in future:
+        yield {"kind": "event", "title": event.get("title", ""), "id": event["id"],
+               "task_id": event.get("dayTaskId"), "date": interval(event)[0].date().isoformat()}, event, "title"
+    first_month = first.strftime("%Y-%m")
+    for sphere in dump["spheres"]:
+        for month, entries in (sphere.get("months") or {}).items():
+            for goal in entries.get("goals", []):
+                for week in goal.get("weeks", []):
+                    for task in week.get("days", []):
+                        task_id = task.get("id")
+                        if not task_id:
+                            continue
+                        task_date = task.get("date") or ""
+                        active = month >= first_month and (not task_date or str(task_date)[:10] >= first.isoformat())
+                        if task_id in future_ids or (active and task_id not in scheduled_ids and not task.get("done")):
+                            yield {"kind": "task", "title": task.get("text", ""), "id": task_id,
+                                   "month": month, "week": week.get("label", "")}, task, "text"
+
+
+def title_audit(dump, first):
+    rows = [row for row, _, _ in title_records(dump, first)]
+    return {"revision": dump["syncRevision"], "scanned": len(rows),
+            "records": [row for row in rows if len(WORD.findall(row["title"])) > 6]}
+
+
+def rename_titles(api, request):
+    first = date.fromisoformat(request["first"])
+    updates = request["updates"]
+    if not isinstance(updates, list) or not 1 <= len(updates) <= 200:
+        raise ValueError("Укажи от 1 до 200 заголовков.")
+    dump = api._request("GET", "/api/sync")
+    if type(request["revision"]) is not int or request["revision"] != dump["syncRevision"]:
+        raise ValueError("План изменился. Перечитай названия перед записью.")
+    original = deepcopy({section: dump[section] for section in SECTIONS})
+    records = list(title_records(dump, first))
+    for update in updates:
+        matches = [(record, field) for row, record, field in records
+                   if (row["kind"], row["id"]) == (update["kind"], update["id"])]
+        if len(matches) != 1:
+            raise ValueError("Запись отсутствует в выбранном периоде или её ID неоднозначен.")
+        record, field = matches[0]
+        old = record[field]
+        if old != update["old_title"] or len(WORD.findall(old)) <= 6:
+            raise ValueError("Исходное название изменилось или уже укладывается в шесть слов.")
+        title = short_title(update["title"])
+        append_detail(record, old)
+        record[field] = title
+        if field == "title":
+            record["updatedAt"] = datetime.now(MSK).isoformat()
+    save_changes(api, dump, original)
+    return {"status": "saved-and-read-back", "updated": len(updates)}
