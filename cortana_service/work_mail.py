@@ -15,6 +15,7 @@ from urllib.parse import urlsplit
 from cortana_service.clients.sputnik_api import SputnikApiClient, SputnikApiError
 from cortana_service.services.day_plan import read_day_plan
 from cortana_service.services.human_voice import MSK
+from cortana_service.weekly_plan import save_plan, snapshot, window
 from cortana_service.work_envelope import identity, seal, unseal
 from cortana_service.work_plan import OPERATIONS, apply_operation, catalog
 
@@ -49,6 +50,11 @@ def save_section(api, dump, section):
 
 def execute(api, command, fields, request_id):
     now = datetime.now(MSK)
+    if command == "week-plan" and len(fields) == 2:
+        lower, upper = window(*fields)
+        return snapshot(api._request("GET", "/api/sync"), lower, upper)
+    if command == "apply-week-plan" and len(fields) == 1:
+        return save_plan(api, json.loads(fields[0]))
     if command in ("day", "next", "events"):
         if len(fields) > (0 if command == "next" else 1):
             raise ValueError("Уточни дату запроса.")
@@ -116,7 +122,8 @@ def process(state, encoded):
         db.commit()
         try:
             fields = req.get("fields", [])
-            if not isinstance(fields, list) or not all(isinstance(s, str) and len(s) <= 500 for s in fields):
+            limit = 24_000 if req.get("command") == "apply-week-plan" else 500
+            if not isinstance(fields, list) or not all(isinstance(s, str) and len(s) <= limit for s in fields):
                 raise ValueError("Неверные параметры.")
             result = execute(client(), req["command"], fields, rid)
             response = {"ok": True, "result": result}

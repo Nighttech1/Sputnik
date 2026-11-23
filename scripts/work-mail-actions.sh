@@ -10,7 +10,7 @@ opts=(-i "$tmp/key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyCheck
 target="$DEPLOY_USER@$DEPLOY_HOST"
 # SSH command strings are fixed. Issue text is only passed as data over stdin.
 if [[ "$1" == install ]]; then
-  tar -czf "$tmp/mail.tgz" cortana_service/work_mail.py cortana_service/work_envelope.py
+  tar -czf "$tmp/mail.tgz" cortana_service/work_mail.py cortana_service/work_envelope.py cortana_service/weekly_plan.py
   ssh -T "${opts[@]}" "$target" 'sudo -n install -d -m 0700 -o sputnik -g sputnik /var/lib/sputnik/cortana/work-mail && sudo -n tar -xzf - --no-same-owner -C /opt/sputnik && cd /opt/sputnik && sudo -nu sputnik /opt/sputnik/bot-venv/bin/python -m cortana_service.work_mail public-key' < "$tmp/mail.tgz"
   exit 0
 fi
