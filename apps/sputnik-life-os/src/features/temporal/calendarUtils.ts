@@ -128,8 +128,21 @@ export function eventLayout(
   day: Date,
 ): { top: number; height: number } | null {
   const start = new Date(ev.start)
-  if (!sameDay(start, day)) return null
   const end = new Date(ev.end)
+  if (ev.kind === 'task') {
+    const gridStart = new Date(day)
+    const gridEnd = new Date(day)
+    gridStart.setHours(HOUR_START, 0, 0, 0)
+    gridEnd.setHours(HOUR_END + 1, 0, 0, 0)
+    const visibleStart = Math.max(start.getTime(), gridStart.getTime())
+    const visibleEnd = Math.min(end.getTime(), gridEnd.getTime())
+    if (!(visibleEnd > visibleStart)) return null
+    return {
+      top: ((visibleStart - gridStart.getTime()) / 3_600_000) * PX_PER_HOUR,
+      height: ((visibleEnd - visibleStart) / 3_600_000) * PX_PER_HOUR,
+    }
+  }
+  if (!sameDay(start, day)) return null
   const startMin = start.getHours() * 60 + start.getMinutes()
   const endMin = Math.max(startMin + SNAP_MINUTES, end.getHours() * 60 + end.getMinutes())
   const gridStart = HOUR_START * 60

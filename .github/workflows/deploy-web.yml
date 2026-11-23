@@ -2,7 +2,11 @@ name: Deploy Sputnik web
 on:
   push:
     branches: [main]
-    paths: ['apps/sputnik-life-os/src/components/ui/animated-shader-background.tsx']
+    paths:
+      - 'apps/sputnik-life-os/src/components/ui/animated-shader-background.tsx'
+      - 'apps/sputnik-life-os/src/features/temporal/calendarUtils.ts'
+      - 'apps/sputnik-life-os/src/features/temporal/TemporalPage.tsx'
+      - 'apps/sputnik-life-os/src/features/temporal/TemporalPage.css'
   workflow_dispatch:
 permissions:
   contents: read

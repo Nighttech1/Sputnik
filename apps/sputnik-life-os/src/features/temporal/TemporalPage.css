@@ -374,6 +374,26 @@
   cursor: grab;
 }
 
+.cal-event--compact .cal-event__body {
+  display: block;
+  padding: 0 5px;
+}
+
+.cal-event--compact .cal-event__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.1;
+}
+
+.cal-event--compact .cal-event__desc {
+  display: none;
+}
+
+.cal-event--compact .cal-event__resize {
+  height: 4px;
+}
+
 .cal-event__title {
   font-size: 12px;
   font-weight: 700;

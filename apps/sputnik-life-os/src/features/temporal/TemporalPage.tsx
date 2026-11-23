@@ -683,10 +683,11 @@ export function TemporalPage() {
                           if (!layout) return null
                           const desc = resolveEventDescription(ev, spheres)
                           const selected = selectedId === ev.id
+                          const compact = ev.kind === 'task' && layout.height < 35
                           return (
                             <div
                               key={ev.id}
-                              className={`cal-event cal-event--${ev.kind}${statusClass(ev)}${selected ? ' is-selected' : ''}`}
+                              className={`cal-event cal-event--${ev.kind}${statusClass(ev)}${compact ? ' cal-event--compact' : ''}${selected ? ' is-selected' : ''}`}
                               style={{
                                 top: layout.top,
                                 height: layout.height,
