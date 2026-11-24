@@ -25,7 +25,7 @@ export function SyncReviewPanel({ onClose }: { onClose: (message?: string) => vo
     if (!review || busy) return
     setBusy(true)
     try {
-      const done = await completeSyncReview(review, chosen, adopt)
+      const done = await completeSyncReview(review, chosen, adopt, copy)
       onClose(done ? 'Календарь сверен с VPS. Автосохранение включено.' : 'Календарь сверен с VPS. Другие локальные разделы сохранены на устройстве и ожидают сверки.')
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Не удалось подтвердить сохранение.')
@@ -38,6 +38,8 @@ export function SyncReviewPanel({ onClose }: { onClose: (message?: string) => vo
     {!review && !error && <p>Читаю расписание с VPS…</p>}
     {review && <>
       <p>Отметь записи, которые нужно перенести с этого устройства. Для остальных событий останется версия с VPS.</p>
+      <button type="button" disabled={busy || !rows.some(r => !r.remote && new Date(r.local!.start).toDateString() === today)}
+        onClick={() => setChosen(old => new Set([...old, ...rows.filter(r => !r.remote && new Date(r.local!.start).toDateString() === today).map(r => r.key)]))}>Выбрать все за сегодня только с устройства</button>
       {rows.length > 0 ? <div className="sync-review-list">{rows.map(row => <label key={row.key}>
         <input type="checkbox" checked={chosen.has(row.key)} disabled={busy} onChange={e => {
           const next = new Set(chosen)
@@ -48,7 +50,7 @@ export function SyncReviewPanel({ onClose }: { onClose: (message?: string) => vo
         <span><strong>{describe(row.local!)}</strong><small>{row.remote ? 'На VPS: '+describe(row.remote) : 'Только на этом устройстве'}</small></span>
       </label>)}</div> : <p>На этом устройстве нет дополнительных или изменённых событий.</p>}
       <p>События, которые есть только на VPS, сохранятся. Можно скачать копию всех локальных правок перед сверкой.</p>
-      <button type="button" onClick={() => { exportReview(review); setCopy(true) }}>Скачать локальную копию</button>
+      <button type="button" onClick={() => { exportReview(review); setCopy(true); setError('') }}>Скачать локальную копию</button>
       {review.other.length > 0 && <><p>В других разделах тоже есть различия: {review.other.join(', ')}. Они останутся на устройстве.</p>
         {copy && <label><input type="checkbox" checked={adopt} onChange={e => setAdopt(e.target.checked)} /> Я сохранил копию. Для этих разделов тоже взять данные с VPS.</label>}
       </>}

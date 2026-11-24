@@ -1,4 +1,5 @@
 import type { CalendarEvent, Habit, Dream, MilestoneData } from './store'
+import { keepCalendarCopy } from './calendar-recovery-copy'
 import { calendarDifferences, mergeCalendar, reviewedCalendar, sameValue } from './calendar-reconcile'
 import type { Sphere } from './types'
 import { DEMO_SPHERE } from './mock-data'
@@ -504,7 +505,7 @@ function otherDifferences(snapshot: Record<string, string | null>, live: SyncBun
     [KEYS.dreams, 'Мечты', live.dreams], [KEYS.milestones, 'Этапы', live.milestones],
     ['sputnik.settings', 'Настройки', live.settings], ['sputnik.sectionBg', 'Фоны', live.sectionBackgrounds],
   ]
-  const changed = fields.filter(([key,,value]) => snapshot[key] !== null && !sameValue(JSON.parse(snapshot[key]!), value)).map(([,name]) => name)
+  const changed = fields.filter(([key,,value]) => snapshot[key] !== null && !sameValue(JSON.parse(snapshot[key]!), JSON.parse(JSON.stringify(value)))).map(([,name]) => name)
   if (snapshot[KEYS.temporal]) {
     const config = JSON.parse(snapshot[KEYS.temporal]!) as Record<string, unknown>
     const settings = live.settings
@@ -533,13 +534,16 @@ export function exportReview(review: SyncReview) {
   window.setTimeout(() => URL.revokeObjectURL(url), 30000)
 }
 
-export async function completeSyncReview(review: SyncReview, chosen: Set<string>, adoptOther: boolean) {
+export async function completeSyncReview(review: SyncReview, chosen: Set<string>, adoptOther: boolean, downloaded: boolean) {
   checkSnapshot(review.snapshot)
   let live = await liveCalendar()
   checkSnapshot(review.snapshot)
   if (live.syncRevision !== review.live.syncRevision || live.sectionVersions.calendar_events !== review.live.sectionVersions.calendar_events) {
     throw new Error('На сервере появилась новая версия. Открой сверку заново.')
   }
+  try { await keepCalendarCopy(review.snapshot[KEYS.calendarEvents] ?? '[]') }
+  catch { if (!downloaded) throw new Error('Браузер не смог записать резервную копию. Скачай локальную копию и повтори сверку.') }
+  checkSnapshot(review.snapshot)
   const calendar = reviewedCalendar(live.calendarEvents, review.rows, chosen)
   live = await putReviewedCalendar(live, calendar)
   checkSnapshot(review.snapshot)
@@ -552,6 +556,11 @@ export async function completeSyncReview(review: SyncReview, chosen: Set<string>
   }
   // The owner explicitly reviewed both copies. Only the calendar was writable on the server.
   applySyncBundle(live, { force: true })
+  if (adoptOther) {
+    if (!Object.keys(live.settings).length) localStorage.removeItem('sputnik.settings')
+    if (!Object.keys(live.sectionBackgrounds).length) localStorage.removeItem('sputnik.sectionBg')
+    if (!live.settings.calendarId && !live.settings.fullCalendarUrl) localStorage.removeItem(KEYS.temporal)
+  }
   for (const key of [DIRTY_KEY, REVIEW, CALENDAR_ONLY, CALENDAR_BASE, SPLIT_CALENDAR]) localStorage.removeItem(key)
   window.dispatchEvent(new Event('sputnik-remote-applied'))
   window.dispatchEvent(new Event('sputnik-review'))

@@ -9,6 +9,10 @@ on:
       - 'apps/sputnik-life-os/src/features/temporal/TemporalPage.css'
       - 'apps/sputnik-life-os/src/components/shell/AppShell.tsx'
       - 'apps/sputnik-life-os/src/lib/sync.ts'
+      - 'apps/sputnik-life-os/src/lib/calendar-reconcile.ts'
+      - 'apps/sputnik-life-os/src/lib/calendar-recovery-copy.ts'
+      - 'apps/sputnik-life-os/src/components/shell/SyncReviewPanel.tsx'
+      - 'apps/sputnik-life-os/src/components/shell/BackupSettingsModal.tsx'
       - 'apps/sputnik-life-os/scripts/test-calendar-devices.cjs'
   workflow_dispatch:
 permissions:
