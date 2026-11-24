@@ -1,0 +1,69 @@
+const assert = require('node:assert/strict')
+const {chromium} = require('playwright')
+const api='http://127.0.0.1:3099/api/sync'
+const web='http://127.0.0.1:4174'
+const now = new Date(), year=String(now.getFullYear()), month=year+'-'+String(now.getMonth()+1).padStart(2,'0')
+const tasks=[{id:'a',text:'A',done:false},{id:'b',text:'B',done:false}]
+const sphere={id:'work',name:'Тестовая сфера',customSource:'preserve',yearlyGoalsArray:{[year]:[{id:'y',text:'Годовая цель',progress:0}]},
+  months:{[month]:{goals:[{id:'g',text:'Цель месяца',yearlyGoalId:'y',progress:0,weeks:[{id:'w',label:'Неделя',progress:0,days:tasks}]}]}}}
+const read=async()=> (await fetch(api)).json()
+const getDays=s=>s.spheres[0].months[month].goals[0].weeks[0].days
+async function run() {
+  assert.equal((await read()).syncRevision,0,'must use an empty isolated database')
+  const res=await fetch(api,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({spheres:[sphere],habits:[{id:'untouched',name:'Привычка'}],calendar_events:[],baseRevision:0})})
+  assert.equal(res.status,200)
+  const browser=await chromium.launch()
+  try {
+    const writes=[]
+    async function device(mobile) {
+      const ctx=await browser.newContext({viewport:mobile?{width:390,height:844}:{width:1300,height:900}})
+      const state={offline:false}
+      await ctx.addInitScript(()=>sessionStorage.setItem('sputnik.unlocked','1'))
+      await ctx.route('**/*',async route=>{
+        const u=new URL(route.request().url())
+        if(u.origin!==web)return route.abort()
+        if(u.pathname!=='/api/sync')return route.continue()
+        if(state.offline)return route.abort()
+        if(route.request().method()==='PUT')writes.push(route.request().postDataJSON())
+        return route.fulfill({response:await route.fetch({url:api})})
+      })
+      const page=await ctx.newPage()
+      await page.goto(web)
+      await page.getByRole('button',{name:/Тестовая сфера/}).click()
+      return {page,state,day:page.locator('.day-item__text')}
+    }
+    const phone=await device(true), pc=await device(false)
+    const waitValue=(page,index,value)=>page.waitForFunction(([i,v])=>document.querySelectorAll('.day-item__text')[i]?.value===v,[index,value],{timeout:10000})
+    await phone.page.getByRole('button',{name:'+ День',exact:true}).dispatchEvent('click')
+    await phone.day.nth(2).fill('Новая задача с телефона')
+    await waitValue(pc.page,2,'Новая задача с телефона')
+    phone.state.offline=true
+    await phone.day.nth(0).fill('Правка А')
+    await pc.day.nth(1).fill('Правка Б')
+    await pc.page.waitForFunction(()=>!localStorage.getItem('sputnik.syncDirty'))
+    phone.state.offline=false
+    await phone.page.evaluate(()=>window.dispatchEvent(new Event('online')))
+    await waitValue(pc.page,0,'Правка А')
+    await waitValue(phone.page,1,'Правка Б')
+    const saved=await read()
+    assert.deepEqual(getDays(saved).map(x=>x.text),['Правка А','Правка Б','Новая задача с телефона'])
+    assert.equal(saved.spheres[0].customSource,'preserve')
+    assert.equal(saved.habits[0].id,'untouched')
+    assert(writes.every(b=>Object.keys(b).every(k=>['spheres','baseRevision','baseSectionVersions'].includes(k))))
+    // Restore a pre-journal device with an independent local task at an obsolete version.
+    await phone.page.evaluate(()=>{
+      const s=JSON.parse(localStorage.getItem('sputnik.spheres'))
+      Object.values(s[0].months)[0].goals[0].weeks[0].days.push({id:'legacy',text:'Старая локальная задача',done:false})
+      localStorage.setItem('sputnik.spheres',JSON.stringify(s)); localStorage.setItem('sputnik.syncDirty','1')
+      localStorage.setItem('sputnik.syncMeta',JSON.stringify({syncRevision:1,source:'sync'}))
+    })
+    await phone.page.reload()
+    await phone.page.getByRole('button',{name:'Сверить изменения'}).click()
+    await phone.page.getByRole('checkbox',{name:/Старая локальная задача/}).check()
+    await phone.page.getByRole('button',{name:'Применить выбор для целей'}).click()
+    await waitValue(pc.page,3,'Старая локальная задача')
+    assert.equal(getDays(await read()).length,4)
+    console.log('PASS open objectives boards, phone add, concurrent offline and online field edits, legacy recovery, real SQLite readback')
+  } finally { await browser.close() }
+}
+run().catch(e=>{console.error(e);process.exitCode=1})

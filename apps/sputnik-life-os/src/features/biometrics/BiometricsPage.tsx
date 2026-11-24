@@ -114,6 +114,13 @@ function glowStyle(pct: number): CSSProperties {
 
 export function BiometricsPage() {
   const [habits, setHabits] = useState<Habit[]>(() => loadJson(KEYS.habits, seedHabits()))
+  useEffect(() => {
+    const refresh = () => {
+      setHabits(loadJson(KEYS.habits, []))
+    }
+    window.addEventListener('sputnik-remote-applied', refresh)
+    return () => window.removeEventListener('sputnik-remote-applied', refresh)
+  }, [])
   const [search, setSearch] = useState('')
   const [journalId, setJournalId] = useState<string | null>(null)
   const [addOpen, setAddOpen] = useState(false)

@@ -104,7 +104,7 @@ async function run() {
     dump.calendar_events = [event, restored]
     dump.syncRevision++
     await phone.evaluate(({event,pending,restored}) => {
-      for (const k of ['sputnik.syncReviewRequired','sputnik.syncCalendarOnly','sputnik.pendingCalendarBase','sputnik.calendarWithPendingSections']) localStorage.removeItem(k)
+      for (const k of ['sputnik.pendingSections.v1','sputnik.syncReviewRequired','sputnik.syncCalendarOnly','sputnik.pendingCalendarBase','sputnik.calendarWithPendingSections']) localStorage.removeItem(k)
       localStorage.setItem('sputnik.syncDirty','1')
       localStorage.setItem('sputnik.syncMeta',JSON.stringify({syncRevision:1}))
       localStorage.setItem('sputnik.calendarEvents',JSON.stringify([event, {...restored,id:'phone-recovered'}, pending]))

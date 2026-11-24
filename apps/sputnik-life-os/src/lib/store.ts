@@ -18,8 +18,10 @@ export function setLocalSaveListener(fn: ((key: string, previous: string | null)
 }
 
 export function saveJson(key: string, value: unknown) {
-  const previous = key === KEYS.calendarEvents ? localStorage.getItem(key) : null
-  localStorage.setItem(key, JSON.stringify(value))
+  const previous = localStorage.getItem(key)
+  const serialized = JSON.stringify(value)
+  if (previous === serialized) return
+  localStorage.setItem(key, serialized)
   onLocalSave?.(key, previous)
 }
 

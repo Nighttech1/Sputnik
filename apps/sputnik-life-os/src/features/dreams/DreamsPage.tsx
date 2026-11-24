@@ -321,6 +321,13 @@ function DreamTabsModal({
 
 export function DreamsPage() {
   const [dreams, setDreams] = useState<Dream[]>(() => loadJson(KEYS.dreams, SEED))
+  useEffect(() => {
+    const refresh = () => {
+      setDreams(loadJson(KEYS.dreams, []))
+    }
+    window.addEventListener('sputnik-remote-applied', refresh)
+    return () => window.removeEventListener('sputnik-remote-applied', refresh)
+  }, [])
   const [addKey, setAddKey] = useState(0)
   const [open, setOpen] = useState<Dream | null>(null)
 

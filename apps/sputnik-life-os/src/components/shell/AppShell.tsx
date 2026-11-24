@@ -27,6 +27,12 @@ export function AppShell() {
   const [syncMsg, setSyncMsg] = useState('')
   const [needsReview, setNeedsReview] = useState(reviewRequired)
   const [reviewOpen, setReviewOpen] = useState(false)
+  const [startWithGoals,setStartWithGoals] = useState(false)
+  useEffect(() => {
+    const open=() => { setStartWithGoals(true); setReviewOpen(true) }
+    window.addEventListener('sputnik-review-goals',open)
+    return () => window.removeEventListener('sputnik-review-goals',open)
+  }, [])
   useEffect(() => {
     const refresh = () => setNeedsReview(reviewRequired())
     window.addEventListener('sputnik-review', refresh)
@@ -76,7 +82,7 @@ export function AppShell() {
       }
     }
     void refresh()
-    const timer = window.setInterval(refresh, 15000)
+    const timer = window.setInterval(refresh, 2000)
     window.addEventListener('online', refresh)
     window.addEventListener('focus', refresh)
     document.addEventListener('visibilitychange', refresh)
@@ -219,8 +225,8 @@ export function AppShell() {
         </div>
       </header>
 
-      {needsReview && <div className="shell__toast">Есть локальные изменения, требующие сверки. <button type="button" onClick={() => setReviewOpen(true)}>Сверить изменения</button></div>}
-      {reviewOpen && <SyncReviewPanel onClose={(message) => { setReviewOpen(false); if (message) setSyncMsg(message) }} />}
+      {needsReview && <div className="shell__toast">Есть локальные изменения, требующие сверки. <button type="button" onClick={() => {setStartWithGoals(window.location.pathname === '/'); setReviewOpen(true)}}>Сверить изменения</button></div>}
+      {reviewOpen && <SyncReviewPanel startWithGoals={startWithGoals} onClose={(message) => { setReviewOpen(false); if (message) setSyncMsg(message) }} />}
       {syncMsg && <div className="shell__toast">{syncMsg}</div>}
       <BackupSettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
 

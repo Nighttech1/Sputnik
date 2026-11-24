@@ -53,10 +53,19 @@ export function ObjectivesPage() {
   }, [])
 
   useEffect(() => {
-    const refresh = () => { if (!openId) setSpheres(loadJson<Sphere[]>(KEYS.spheres, [])) }
+    const refresh = () => {
+      const next = loadJson<Sphere[]>(KEYS.spheres, [])
+      setSpheres(next)
+      setOpenId(id => id && next.some(s => s.id === id) ? id : null)
+    }
     window.addEventListener('sputnik-remote-applied', refresh)
-    return () => window.removeEventListener('sputnik-remote-applied', refresh)
-  }, [openId])
+    const onStorage = (e: StorageEvent) => { if (e.key === KEYS.spheres) refresh() }
+    window.addEventListener('storage', onStorage)
+    return () => {
+      window.removeEventListener('sputnik-remote-applied', refresh)
+      window.removeEventListener('storage', onStorage)
+    }
+  }, [])
 
   const active =
     spheres.find((s) => s.id === openId) ??
@@ -67,7 +76,7 @@ export function ObjectivesPage() {
   const year = String(new Date().getFullYear())
 
   return (
-    <div className="objectives" data-sync-editing={openId !== null}>
+    <div className="objectives">
       <header className="page-head objectives__head">
         <div>
           <h1>Core Objectives</h1>
@@ -156,12 +165,9 @@ export function ObjectivesPage() {
         open={openId !== null}
         onClose={() => setOpenId(null)}
         onSphereChange={(s) => {
-          setSpheres((prev) => {
-            const next = prev.map((x) => (x.id === s.id ? s : x))
-            if (!prev.some((x) => x.id === s.id)) next.push(s)
-            saveJson(KEYS.spheres, next)
-            return next
-          })
+          const next = spheres.some(x => x.id === s.id) ? spheres.map(x => x.id === s.id ? s : x) : [...spheres, s]
+          saveJson(KEYS.spheres, next)
+          setSpheres(next)
         }}
         initial={
           openId && spheres.some((s) => s.id === openId)

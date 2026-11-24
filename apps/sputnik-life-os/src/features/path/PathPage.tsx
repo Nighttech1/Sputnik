@@ -154,20 +154,12 @@ export function PathPage() {
   )
 
   useEffect(() => {
-    let cancelled = false
-    void (async () => {
-      const { fetchSyncBundle } = await import('../../lib/sync')
-      const bundle = await fetchSyncBundle()
-      if (cancelled) return
-      if (bundle.spheres.length) setSpheres(bundle.spheres)
-      if (Object.keys(bundle.milestones).length) {
-        setMilestones(bundle.milestones)
-        saveJson(KEYS.milestones, bundle.milestones)
-      }
-    })()
-    return () => {
-      cancelled = true
+    const refresh = () => {
+      setMilestones(loadJson(KEYS.milestones, {}))
+      setSpheres(loadJson(KEYS.spheres, []))
     }
+    window.addEventListener('sputnik-remote-applied', refresh)
+    return () => window.removeEventListener('sputnik-remote-applied', refresh)
   }, [])
   const [articleAge, setArticleAge] = useState<number | null>(null)
   const [articleSphereId, setArticleSphereId] = useState<string | null>(null)

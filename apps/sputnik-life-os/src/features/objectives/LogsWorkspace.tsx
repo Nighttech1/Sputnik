@@ -11,6 +11,17 @@ type Props = {
   onClose: () => void
 }
 
+function readNote(key: string) {
+  const settings = loadJson<{objectiveNotes?:Record<string,string>}>('sputnik.settings',{})
+  return settings.objectiveNotes?.[key] ?? loadJson(key,'')
+}
+
+function saveNote(key:string, value:string) {
+  const settings = loadJson<{objectiveNotes?:Record<string,string>}>('sputnik.settings',{})
+  saveJson('sputnik.settings',{...settings,objectiveNotes:{...settings.objectiveNotes,[key]:value}})
+  saveJson(key,value)
+}
+
 export function LogsWorkspace({
   goalTitle,
   goalId = 'default',
@@ -22,8 +33,8 @@ export function LogsWorkspace({
   const storageKey = `sputnik.notes.${goalId}.${year}-${String(month).padStart(2, '0')}`
   const [period, setPeriod] = useState({ y: year, m: month })
   const periodKey = `sputnik.notes.${goalId}.${period.y}-${String(period.m).padStart(2, '0')}`
-  const [text, setText] = useState(() => loadJson(periodKey, ''))
-  const [history, setHistory] = useState<string[]>([loadJson(periodKey, '')])
+  const [text, setText] = useState(() => readNote(periodKey))
+  const [history, setHistory] = useState<string[]>([readNote(periodKey)])
   const [histIdx, setHistIdx] = useState(0)
   const taRef = useRef<HTMLTextAreaElement>(null)
 
@@ -34,10 +45,15 @@ export function LogsWorkspace({
 
   useEffect(() => {
     if (!open) return
-    const loaded = loadJson(periodKey, '')
-    setText(loaded)
-    setHistory([loaded])
+    const refresh = () => {
+      const loaded = readNote(periodKey)
+      setText(loaded)
+      setHistory(h => h.at(-1) === loaded ? h : [loaded])
+    }
+    refresh()
     setHistIdx(0)
+    window.addEventListener('sputnik-remote-applied',refresh)
+    return () => window.removeEventListener('sputnik-remote-applied',refresh)
   }, [open, periodKey])
 
   const monthLabel = useMemo(
@@ -53,7 +69,7 @@ export function LogsWorkspace({
     setHistory(h)
     setHistIdx(h.length - 1)
     setText(next)
-    saveJson(periodKey, next)
+    saveNote(periodKey, next)
   }
 
   const undo = () => {
@@ -86,7 +102,7 @@ export function LogsWorkspace({
   }
 
   return (
-    <div className="logs-fs" role="dialog" aria-modal="true" aria-label="Tactical logs">
+    <div className="logs-fs" role="dialog" data-live-view="true" aria-modal="true" aria-label="Tactical logs">
       <header className="logs-fs__top">
         <div>
           <div className="logs-fs__label">TACTICAL LOGS · {storageKey.split('.').slice(-1)[0]}</div>

@@ -3,17 +3,8 @@ on:
   push:
     branches: [main]
     paths:
-      - 'apps/sputnik-life-os/src/components/ui/animated-shader-background.tsx'
-      - 'apps/sputnik-life-os/src/features/temporal/calendarUtils.ts'
-      - 'apps/sputnik-life-os/src/features/temporal/TemporalPage.tsx'
-      - 'apps/sputnik-life-os/src/features/temporal/TemporalPage.css'
-      - 'apps/sputnik-life-os/src/components/shell/AppShell.tsx'
-      - 'apps/sputnik-life-os/src/lib/sync.ts'
-      - 'apps/sputnik-life-os/src/lib/calendar-reconcile.ts'
-      - 'apps/sputnik-life-os/src/lib/calendar-recovery-copy.ts'
-      - 'apps/sputnik-life-os/src/components/shell/SyncReviewPanel.tsx'
-      - 'apps/sputnik-life-os/src/components/shell/BackupSettingsModal.tsx'
-      - 'apps/sputnik-life-os/scripts/test-calendar-devices.cjs'
+      - 'apps/sputnik-life-os/src/**'
+      - 'apps/sputnik-life-os/scripts/test-*-devices.cjs'
   workflow_dispatch:
 permissions:
   contents: read
@@ -30,7 +21,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '24'
+          node-version: '22'
       - name: Build React
         working-directory: apps/sputnik-life-os
         run: |
@@ -49,6 +40,21 @@ jobs:
           trap 'kill "$preview_pid" 2>/dev/null || true' EXIT
           curl -fsS --retry 15 --retry-connrefused --retry-delay 1 http://127.0.0.1:4173/ -o /dev/null
           node scripts/test-calendar-devices.cjs
+      - name: Verify open objectives on two devices against isolated SQLite
+        run: |
+          set -euo pipefail
+          test_dir=$(mktemp -d)
+          backend="$PWD/Sputnik шаблон html/backend"
+          (cd "$backend" && npm ci)
+          PORT=3099 HOST=127.0.0.1 STORAGE_MODE=sqlite MEMORY_STORAGE_PATH="$test_dir/memory" SPUTNIK_DB_PATH="$test_dir/test.db" node "$backend/server.js" > "$test_dir/api.log" 2>&1 &
+          api_pid=$!
+          cd apps/sputnik-life-os
+          ./node_modules/.bin/vite preview --host 127.0.0.1 --port 4174 --strictPort > "$test_dir/preview.log" 2>&1 &
+          web_pid=$!
+          trap 'kill "$api_pid" "$web_pid" 2>/dev/null || true' EXIT
+          curl -fsS --retry 15 --retry-connrefused --retry-delay 1 http://127.0.0.1:3099/health -o /dev/null
+          curl -fsS --retry 15 --retry-connrefused --retry-delay 1 http://127.0.0.1:4174/ -o /dev/null
+          node scripts/test-objectives-devices.cjs
       - name: Publish validated bundle
         shell: bash
         env:

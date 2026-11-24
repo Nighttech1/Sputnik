@@ -6,7 +6,6 @@ import { DEMO_SPHERE } from '../../lib/mock-data'
 import { animateBoardEnter, createLenis, destroyLenis } from '../../lib/motion'
 import { normalizeSphere } from '../../lib/normalize'
 import { attachSmoothHPan } from '../../lib/smooth-hpan'
-import { KEYS, loadJson, saveJson } from '../../lib/store'
 import { copyGoalAndShiftSubsequent, shiftAllGoalsInYear } from '../../lib/month-shift'
 import type { Goal, Sphere, YearlyGoalItem } from '../../lib/types'
 import { MONTH_NAMES, monthKey, rolledProgress, yearlyProgressFromMonths } from '../../lib/types'
@@ -62,7 +61,7 @@ function syncAllYearlyProgress(sphere: Sphere, year: number): Sphere {
 }
 
 export function SphereBoard({ open, onClose, initial = DEMO_SPHERE, onSphereChange }: Props) {
-  const [sphere, setSphere] = useState<Sphere>(() => normalizeSphere(initial))
+  const sphere = initial
   const [year, setYear] = useState(() => pickInitialYear(normalizeSphere(initial)))
   const [month, setMonth] = useState(() => {
     const s = normalizeSphere(initial)
@@ -88,14 +87,7 @@ export function SphereBoard({ open, onClose, initial = DEMO_SPHERE, onSphereChan
     for (const y of [...new Set(years)]) {
       withYearly = syncAllYearlyProgress(withYearly, y)
     }
-    setSphere(withYearly)
     onSphereChange?.(withYearly)
-    const all = loadJson<Sphere[]>(KEYS.spheres, [])
-    const mapped = all.length
-      ? all.map((s) => (s.id === withYearly.id ? withYearly : s))
-      : [withYearly]
-    if (!all.some((s) => s.id === withYearly.id)) mapped.push(withYearly)
-    saveJson(KEYS.spheres, mapped)
   }
 
   useEffect(() => {
@@ -103,7 +95,6 @@ export function SphereBoard({ open, onClose, initial = DEMO_SPHERE, onSphereChan
     const next = normalizeSphere(initial)
     const y = pickInitialYear(next)
     const m = pickInitialMonth(next, y)
-    setSphere(next)
     setYear(y)
     setMonth(m)
     setYearlyId(next.yearlyGoalsArray[String(y)]?.[0]?.id ?? null)
@@ -183,7 +174,7 @@ export function SphereBoard({ open, onClose, initial = DEMO_SPHERE, onSphereChan
     const nextGoals = existing.goals.map((g) => (g.id === withRolled.id ? withRolled : g))
     commitSphere({
       ...sphere,
-      months: { ...sphere.months, [key]: { goals: nextGoals } },
+      months: { ...sphere.months, [key]: { ...existing, goals: nextGoals } },
     })
   }
 
@@ -193,7 +184,7 @@ export function SphereBoard({ open, onClose, initial = DEMO_SPHERE, onSphereChan
       ...sphere,
       months: {
         ...sphere.months,
-        [key]: { goals: existing.goals.filter((g) => g.id !== id) },
+        [key]: { ...existing, goals: existing.goals.filter((g) => g.id !== id) },
       },
     })
     setConfirmMonthlyDel(null)
@@ -209,7 +200,7 @@ export function SphereBoard({ open, onClose, initial = DEMO_SPHERE, onSphereChan
     })
     commitSphere({
       ...sphere,
-      months: { ...sphere.months, [key]: { goals: nextGoals } },
+      months: { ...sphere.months, [key]: { ...existing, goals: nextGoals } },
     })
     setConfirmWeekDel(null)
   }
@@ -334,7 +325,7 @@ export function SphereBoard({ open, onClose, initial = DEMO_SPHERE, onSphereChan
   const logsGoal = goals.find((g) => g.id === logsGoalId)
 
   return createPortal(
-    <div className="sphere-overlay" role="dialog" aria-modal="true" aria-label="Sphere objectives">
+    <div className="sphere-overlay" role="dialog" data-live-view="true" aria-modal="true" aria-label="Sphere objectives">
       <div className="sphere-window" ref={boardRef}>
         <header className="sphere-window__top">
           <div className="sphere-window__identity">
@@ -456,17 +447,20 @@ export function SphereBoard({ open, onClose, initial = DEMO_SPHERE, onSphereChan
 
         <footer className="sphere-window__foot">
           <span>LAST_SYNC: {new Date().toLocaleTimeString('en-GB', { hour12: false })}</span>
+          {localStorage.getItem('sputnik.syncReviewRequired') && <button type="button" className="hud-btn" onClick={() => {
+            onClose()
+            window.dispatchEvent(new Event('sputnik-review-goals'))
+          }}>Сверить цели</button>}
           <button
             type="button"
             className="hud-btn"
             onClick={() => {
-              onSphereChange?.(sphere)
               onClose()
             }}
           >
             COMMIT_CHANGES
           </button>
-          <span className="ok">DATA_INTEGRITY: OPTIMAL</span>
+
         </footer>
 
         <LogsWorkspace
