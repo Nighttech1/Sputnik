@@ -10,16 +10,17 @@ export function loadJson<T>(key: string, fallback: T): T {
   }
 }
 
-let onLocalSave: ((key: string) => void) | null = null
+let onLocalSave: ((key: string, previous: string | null) => void) | null = null
 
 /** Sync layer listens so typed data can go to the server. */
-export function setLocalSaveListener(fn: ((key: string) => void) | null) {
+export function setLocalSaveListener(fn: ((key: string, previous: string | null) => void) | null) {
   onLocalSave = fn
 }
 
 export function saveJson(key: string, value: unknown) {
+  const previous = key === KEYS.calendarEvents ? localStorage.getItem(key) : null
   localStorage.setItem(key, JSON.stringify(value))
-  onLocalSave?.(key)
+  onLocalSave?.(key, previous)
 }
 
 export type UserProfile = {

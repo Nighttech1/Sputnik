@@ -33,7 +33,7 @@ async function run() {
       })
       const page = await context.newPage()
       await page.goto(url + '/temporal')
-      await page.locator('.cal-event', { hasText: event.title }).waitFor()
+      await page.locator('.cal-event', { hasText: event.title }).first().waitFor()
       return page
     }
     const desktop = await device(false)
@@ -56,16 +56,46 @@ async function run() {
     await desktop.evaluate(() => window.dispatchEvent(new Event('focus')))
     await desktop.locator('.cal-event .is-on', { hasText: 'Завершено' }).waitFor({ state: 'attached' })
     assert.equal(await desktop.evaluate(() => JSON.parse(localStorage.getItem('sputnik.habits'))[0].id), 'other-device')
-    // Both editors changed the same calendar while disconnected. Preserve both copies.
+    // Add on a phone while another client changes the calendar on the server.
     offline = true
     await phone.locator('.cal-event').dispatchEvent('click')
-    await phone.locator('.cal-event').getByRole('button', { name: 'Не успел закончить' }).press('Enter')
+    await phone.locator('.cal-event').getByRole('button', { name: 'Копировать' }).press('Enter')
+    await phone.waitForFunction(() => JSON.parse(localStorage.getItem('sputnik.calendarEvents')).length === 2)
+    dump.calendar_events.push({ ...event, id: 'remote-only', title: 'Отдельная встреча' })
+    dump.syncRevision++
+    offline = false
+    await phone.evaluate(() => window.dispatchEvent(new Event('online')))
+    await phone.waitForFunction(() => !localStorage.getItem('sputnik.syncDirty'))
+    assert.equal(dump.calendar_events.length, 3)
+    assert.equal(new Set(dump.calendar_events.map(e => e.id)).size, 3)
+    assert.equal(puts.length, 2)
+    await desktop.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await desktop.waitForFunction(() => document.querySelectorAll('.cal-event').length === 3)
+
+    // Same slot and title manually recovered under a separate ID: do not duplicate.
+    const secondPhone = await device(true)
+    offline = true
+    const initial = secondPhone.locator('.cal-event').first()
+    await initial.dispatchEvent('click')
+    await initial.getByRole('button', { name: 'Копировать' }).press('Enter')
+    const added = await secondPhone.evaluate(() => JSON.parse(localStorage.getItem('sputnik.calendarEvents')).at(-1))
+    dump.calendar_events.push({ ...added, id: 'already-restored' })
+    dump.syncRevision++
+    offline = false
+    await secondPhone.evaluate(() => window.dispatchEvent(new Event('online')))
+    await secondPhone.getByText('Календарь изменён на двух устройствах.', { exact: false }).waitFor()
+    assert.equal(puts.length, 2)
+    await secondPhone.context().close()
+    // Both editors changed the same calendar while disconnected. Preserve both copies.
+    offline = true
+    await phone.locator('.cal-event').first().dispatchEvent('click')
+    await phone.locator('.cal-event').first().getByRole('button', { name: 'Не успел закончить' }).press('Enter')
     dump.calendar_events = [{ ...dump.calendar_events[0], title: 'Правка с компьютера' }]
     dump.syncRevision++
     offline = false
     await phone.evaluate(() => window.dispatchEvent(new Event('online')))
     await phone.getByText('Календарь изменён на двух устройствах.', { exact: false }).waitFor()
-    assert.equal(puts.length, 1)
+    assert.equal(puts.length, 2)
     assert.equal(await phone.evaluate(() => localStorage.getItem('sputnik.syncDirty')), '1')
     console.log('PASS initial load, offline restart, unrelated remote change, live desktop refresh, conflicting edits')
   } finally {
