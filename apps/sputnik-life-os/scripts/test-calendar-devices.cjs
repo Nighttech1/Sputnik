@@ -40,8 +40,8 @@ async function run() {
     const phone = await device(true)
     assert.equal(puts.length, 0, 'opening the calendar must not write seed events')
     offline = true
-    await phone.locator('.cal-event__title').click()
-    await phone.locator('.cal-event').getByRole('button', { name: 'Завершено' }).click({ force: true })
+    await phone.locator('.cal-event').dispatchEvent('click')
+    await phone.locator('.cal-event').getByRole('button', { name: 'Завершено' }).press('Enter')
     await phone.waitForFunction(() => localStorage.getItem('sputnik.syncDirty') === '1')
     await phone.reload()
     await phone.locator('.cal-event .is-on', { hasText: 'Завершено' }).waitFor({ state: 'attached' })
@@ -58,8 +58,8 @@ async function run() {
     assert.equal(await desktop.evaluate(() => JSON.parse(localStorage.getItem('sputnik.habits'))[0].id), 'other-device')
     // Both editors changed the same calendar while disconnected. Preserve both copies.
     offline = true
-    await phone.locator('.cal-event__title').click()
-    await phone.locator('.cal-event').getByRole('button', { name: 'Не успел закончить' }).click({ force: true })
+    await phone.locator('.cal-event').dispatchEvent('click')
+    await phone.locator('.cal-event').getByRole('button', { name: 'Не успел закончить' }).press('Enter')
     dump.calendar_events = [{ ...dump.calendar_events[0], title: 'Правка с компьютера' }]
     dump.syncRevision++
     offline = false
