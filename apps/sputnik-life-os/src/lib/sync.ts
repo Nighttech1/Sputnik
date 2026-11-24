@@ -1,4 +1,5 @@
 import type { CalendarEvent, Habit, Dream, MilestoneData } from './store'
+import { calendarDifferences, mergeCalendar, reviewedCalendar, sameValue } from './calendar-reconcile'
 import type { Sphere } from './types'
 import { DEMO_SPHERE } from './mock-data'
 import { normalizeDream, normalizeSphere } from './normalize'
@@ -40,6 +41,14 @@ let pushQueue: Promise<unknown> = Promise.resolve()
 let pushing = 0
 let localGeneration = 0
 const DIRTY_KEY = 'sputnik.syncDirty'
+const SPLIT_CALENDAR = 'sputnik.calendarWithPendingSections'
+const REVIEW = 'sputnik.syncReviewRequired'
+export const reviewRequired = () => Boolean(localStorage.getItem(REVIEW))
+function conflict(message: string): Error {
+  localStorage.setItem(REVIEW, '1')
+  window.dispatchEvent(new Event('sputnik-review'))
+  return new Error(message)
+}
 const CALENDAR_ONLY = 'sputnik.syncCalendarOnly'
 const CALENDAR_BASE = 'sputnik.pendingCalendarBase'
 const VERSIONS_KEY = 'sputnik.syncSectionVersions'
@@ -69,6 +78,7 @@ function queueServerPush(key: string, previous: string | null) {
     try { if (previous !== null) localStorage.setItem(CALENDAR_BASE, previous) } catch { /* retain conflict protection */ }
   }
   window.clearTimeout(pushTimer)
+  if (reviewRequired() && !(key === KEYS.calendarEvents && localStorage.getItem(SPLIT_CALENDAR))) return
   pushTimer = window.setTimeout(() => {
     void pushLocalToServer().catch((err: unknown) => {
       const message = err instanceof Error ? err.message : String(err)
@@ -339,35 +349,21 @@ export function pushLocalToServer(): Promise<string> {
   return next
 }
 
-// Reconcile only locally appended events. The baseline must attest to the exact
-// previously loaded calendar. All server edits and deletions keep their current values.
-async function appendToFreshCalendar(local: CalendarEvent[], remote: CalendarEvent[], proof: string) {
+// Verify the ancestor before merging independent edits by event ID.
+async function mergeWithFreshCalendar(local: CalendarEvent[], remote: CalendarEvent[], proof: string) {
   const base = loadJson<CalendarEvent[] | null>(CALENDAR_BASE, null)
   if (!Array.isArray(base)) return null
   const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(base)))
   if (Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('') !== proof) return null
-  const byId = (items: CalendarEvent[]) => new Map(items.map(item => [item.id, item]))
-  if ([...base, ...local, ...remote].some(item => !item?.id)) return null
-  const old = byId(base), current = byId(local), combined = byId(remote)
-  if (old.size !== base.length || current.size !== local.length || combined.size !== remote.length) return null
-  if (base.some(item => JSON.stringify(current.get(item.id)) !== JSON.stringify(item))) return null
-  const added = local.filter(item => !old.has(item.id))
-  if (!added.length) return null
-  for (const item of added) {
-    const existing = combined.get(item.id)
-    if (existing) {
-      if (JSON.stringify(existing) !== JSON.stringify(item)) return null
-      continue
-    }
-    // A separate client may have already reconstructed this appointment under another ID.
-    if (remote.some(other => other.title.trim().toLowerCase() === item.title.trim().toLowerCase()
-      && Date.parse(other.start) === Date.parse(item.start) && Date.parse(other.end) === Date.parse(item.end))) return null
-    combined.set(item.id, item)
-  }
-  return [...combined.values()]
+  return mergeCalendar(base, local, remote)
 }
 
 async function pushLocalToServerOnce(): Promise<string> {
+  if (reviewRequired()) {
+    if (!localStorage.getItem(SPLIT_CALENDAR)) throw new Error('Правки на устройстве ожидают сверки с сервером.')
+    await syncSeparateCalendar()
+    return new Date().toLocaleTimeString('en-GB', { hour12: false })
+  }
   const generation = localGeneration
   // Revision zero is the existing bootstrap protocol for a new server.
   const base = parseRevision(readSyncMeta().syncRevision) ?? 0
@@ -392,13 +388,13 @@ async function pushLocalToServerOnce(): Promise<string> {
       markSyncTime('sync', live)
       return readSyncMeta().lastSync ?? ''
     }
-    const conflict = 'Календарь изменён на двух устройствах. Локальная версия сохранена.'
-    if (live.syncRevision < base || !Array.isArray(live.calendarEvents)) throw new Error(conflict)
+    const conflictMessage = 'Календарь изменён на двух устройствах. Локальная версия сохранена.'
+    if (live.syncRevision < base || !Array.isArray(live.calendarEvents)) throw conflict(conflictMessage)
     const remoteProof = live.sectionVersions.calendar_events
     let calendar = body.calendar_events as CalendarEvent[]
     if (remoteProof !== proof) {
-      const merged = await appendToFreshCalendar(calendar, live.calendarEvents, proof)
-      if (!merged) throw new Error(conflict)
+      const merged = await mergeWithFreshCalendar(calendar, live.calendarEvents, proof)
+      if (!merged) throw conflict(conflictMessage)
       if (generation !== localGeneration) throw new Error('Ожидаю сохранения последних правок.')
       calendar = merged
     }
@@ -412,7 +408,8 @@ async function pushLocalToServerOnce(): Promise<string> {
   if (!res.ok) {
     const err = await res.json().catch(() => null)
     const { detail } = parsePushError(res.status, err)
-    throw new Error(res.status === 409 ? `${detail} Локальные изменения сохранены.` : detail)
+    if (res.status === 409) throw conflict('Сервер отклонил эту версию. Правки остаются на устройстве. Нажми «Сверить изменения».')
+    throw new Error(detail)
   }
 
   let newRev: number | undefined
@@ -433,11 +430,11 @@ async function pushLocalToServerOnce(): Promise<string> {
   }
   const t = new Date().toLocaleTimeString('en-GB', { hour12: false })
   if (newRev === undefined) throw new Error('Сервер не подтвердил версию. Правки сохранены локально.')
-  if (fresh && fresh.syncRevision !== base && generation !== localGeneration) {
+  if (fresh && (fresh.syncRevision !== base || fresh.sectionVersions?.calendar_events !== proof) && generation !== localGeneration) {
     // Re-evaluate newer local edits against their original, proven baseline on retry.
     return t
   }
-  if (fresh && fresh.syncRevision !== base) {
+  if (fresh && (fresh.syncRevision !== base || fresh.sectionVersions?.calendar_events !== proof)) {
     applySyncBundle({ ...fresh, calendarEvents: body.calendar_events as CalendarEvent[],
       syncRevision: newRev, sectionVersions: acceptedVersions ?? fresh.sectionVersions })
     window.dispatchEvent(new CustomEvent('sputnik-remote-applied'))
@@ -453,6 +450,112 @@ async function pushLocalToServerOnce(): Promise<string> {
     ...(newUpdatedAt !== undefined ? { syncUpdatedAt: newUpdatedAt } : {}),
   })
   return t
+}
+
+async function liveCalendar() {
+  const live = await fetchSyncBundle()
+  if (live.source !== 'sync' || !Array.isArray(live.calendarEvents) || live.syncRevision === undefined || !live.sectionVersions?.calendar_events) {
+    throw new Error('Не удалось прочитать актуальный календарь с сервера. Попробуй ещё раз.')
+  }
+  return { ...live, calendarEvents: live.calendarEvents, syncRevision: live.syncRevision, sectionVersions: live.sectionVersions }
+}
+
+type LiveCalendar = Awaited<ReturnType<typeof liveCalendar>>
+
+function checkSnapshot(saved: Record<string, string | null>) {
+  if (!sameValue(saved, snapshotLocalPushKeys())) throw new Error('Локальные данные изменились. Повтори сверку.')
+}
+
+async function putReviewedCalendar(live: LiveCalendar, calendar: CalendarEvent[]) {
+  if (sameValue(calendar, live.calendarEvents)) return live
+  const res = await fetch(`${SYNC_BASE}/api/sync`, {
+    method: 'PUT', headers: authHeaders(), body: JSON.stringify({ calendar_events: calendar,
+      baseRevision: live.syncRevision, baseSectionVersions: { calendar_events: live.sectionVersions.calendar_events } }),
+  })
+  if (!res.ok) throw new Error(`Сервер ответил ${res.status}. Повтори сверку. Локальные данные сохранены.`)
+  const confirmed = await liveCalendar()
+  if (!sameValue(calendar, confirmed.calendarEvents)) throw new Error('Календарь изменился во время проверки. Повтори сверку.')
+  return confirmed
+}
+
+function setSeparateCalendar(live: LiveCalendar) {
+  localStorage.setItem(SPLIT_CALENDAR, JSON.stringify(live.calendarEvents))
+  localStorage.setItem(KEYS.calendarEvents, JSON.stringify(live.calendarEvents))
+  window.dispatchEvent(new Event('sputnik-remote-applied'))
+}
+
+async function syncSeparateCalendar() {
+  const base = loadJson<CalendarEvent[] | null>(SPLIT_CALENDAR, null)
+  if (!base) throw new Error('Открой сверку календаря.')
+  const saved = snapshotLocalPushKeys()
+  const local: CalendarEvent[] = JSON.parse(saved[KEYS.calendarEvents] ?? '[]')
+  const live = await liveCalendar()
+  checkSnapshot(saved)
+  const merged = mergeCalendar(base, local, live.calendarEvents)
+  if (!merged) throw new Error('Календарь изменён на двух устройствах. Нажми «Сверить изменения».')
+  const confirmed = await putReviewedCalendar(live, merged)
+  checkSnapshot(saved)
+  if (!sameValue(confirmed.calendarEvents, local) || !sameValue(base, local)) setSeparateCalendar(confirmed)
+}
+
+function otherDifferences(snapshot: Record<string, string | null>, live: SyncBundle) {
+  const fields: [string, string, unknown][] = [
+    [KEYS.spheres, 'Цели', live.spheres], [KEYS.habits, 'Привычки', live.habits],
+    [KEYS.dreams, 'Мечты', live.dreams], [KEYS.milestones, 'Этапы', live.milestones],
+    ['sputnik.settings', 'Настройки', live.settings], ['sputnik.sectionBg', 'Фоны', live.sectionBackgrounds],
+  ]
+  const changed = fields.filter(([key,,value]) => snapshot[key] !== null && !sameValue(JSON.parse(snapshot[key]!), value)).map(([,name]) => name)
+  if (snapshot[KEYS.temporal]) {
+    const config = JSON.parse(snapshot[KEYS.temporal]!) as Record<string, unknown>
+    const settings = live.settings
+    const defaults: Record<string, unknown> = { calendarId:'', fullCalendarUrl:'', calendarEmbedSrc:'', calendarSecretIcalUrl:'', width:801, height:600 }
+    if (Object.entries(config).some(([k,v]) => !sameValue(v, settings[k] ?? settings[k === 'width' ? 'calendarWidth' : k === 'height' ? 'calendarHeight' : k] ?? defaults[k]))) changed.push('Настройки календаря')
+  }
+  return changed
+}
+
+export async function loadSyncReview() {
+  const live = await liveCalendar()
+  const snapshot = snapshotLocalPushKeys()
+  const local: CalendarEvent[] = JSON.parse(snapshot[KEYS.calendarEvents] ?? '[]')
+  const rows = calendarDifferences(local, live.calendarEvents)
+  return { live, snapshot, rows, other: otherDifferences(snapshot, live) }
+}
+export type SyncReview = Awaited<ReturnType<typeof loadSyncReview>>
+
+export function exportReview(review: SyncReview) {
+  const data = Object.fromEntries(Object.entries(review.snapshot).filter(([,v]) => v !== null).map(([k,v]) => [k, JSON.parse(v!)]))
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+  const url = URL.createObjectURL(blob), a = document.createElement('a')
+  a.href = url
+  a.download = 'sputnik-local-' + new Date().toISOString().slice(0,10) + '.json'
+  a.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 30000)
+}
+
+export async function completeSyncReview(review: SyncReview, chosen: Set<string>, adoptOther: boolean) {
+  checkSnapshot(review.snapshot)
+  let live = await liveCalendar()
+  checkSnapshot(review.snapshot)
+  if (live.syncRevision !== review.live.syncRevision || live.sectionVersions.calendar_events !== review.live.sectionVersions.calendar_events) {
+    throw new Error('На сервере появилась новая версия. Открой сверку заново.')
+  }
+  const calendar = reviewedCalendar(live.calendarEvents, review.rows, chosen)
+  live = await putReviewedCalendar(live, calendar)
+  checkSnapshot(review.snapshot)
+  if (review.other.length && !adoptOther) {
+    // Other legacy edits still lack a known baseline. Keep them and their old revision.
+    setSeparateCalendar(live)
+    localStorage.removeItem(CALENDAR_ONLY)
+    localStorage.removeItem(CALENDAR_BASE)
+    return false
+  }
+  // The owner explicitly reviewed both copies. Only the calendar was writable on the server.
+  applySyncBundle(live, { force: true })
+  for (const key of [DIRTY_KEY, REVIEW, CALENDAR_ONLY, CALENDAR_BASE, SPLIT_CALENDAR]) localStorage.removeItem(key)
+  window.dispatchEvent(new Event('sputnik-remote-applied'))
+  window.dispatchEvent(new Event('sputnik-review'))
+  return true
 }
 
 /** Download live server data. Does not use the old seed file. */
@@ -614,6 +717,7 @@ export async function hydrateFromServerOnOpen(): Promise<{
 // Retry a persisted save after suspension/offline, using its original baseline.
 export async function syncOnResume() {
   if (pushing || isSyncEditing()) return
+  if (reviewRequired() && !localStorage.getItem(SPLIT_CALENDAR)) return
   if (localStorage.getItem(DIRTY_KEY)) {
     window.clearTimeout(pushTimer)
     await pushLocalToServer()

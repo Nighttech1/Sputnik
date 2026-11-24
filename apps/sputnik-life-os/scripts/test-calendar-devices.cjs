@@ -97,6 +97,37 @@ async function run() {
     await phone.getByText('Календарь изменён на двух устройствах.', { exact: false }).waitFor()
     assert.equal(puts.length, 2)
     assert.equal(await phone.evaluate(() => localStorage.getItem('sputnik.syncDirty')), '1')
+    // Upgrade the exact pre-calendar-marker layout: only syncDirty and an old global revision.
+    const late = new Date(start); late.setHours(22,15,0,0)
+    const pending = { ...event, id:'local-evening', title:'Вечерняя проверка', start:late.toISOString(), end:new Date(+late + 900000).toISOString() }
+    const restored = { ...event, id:'server-recovered', title:'Ранее восстановлено' }
+    dump.calendar_events = [event, restored]
+    dump.syncRevision++
+    await phone.evaluate(({event,pending,restored}) => {
+      for (const k of ['sputnik.syncReviewRequired','sputnik.syncCalendarOnly','sputnik.pendingCalendarBase','sputnik.calendarWithPendingSections']) localStorage.removeItem(k)
+      localStorage.setItem('sputnik.syncDirty','1')
+      localStorage.setItem('sputnik.syncMeta',JSON.stringify({syncRevision:1}))
+      localStorage.setItem('sputnik.calendarEvents',JSON.stringify([event, {...restored,id:'phone-recovered'}, pending]))
+      localStorage.setItem('sputnik.habits',JSON.stringify([{id:'unsent-habit'}]))
+    },{event,pending,restored})
+    await phone.reload()
+    const openReview = phone.getByRole('button',{name:'Сверить изменения'})
+    await openReview.click()
+    const panel = phone.getByRole('dialog',{name:'Сверка календаря'})
+    await panel.getByRole('checkbox',{name:/Вечерняя проверка/}).check()
+    assert.equal(await panel.getByRole('checkbox',{name:/Ранее восстановлено/}).count(),0)
+    await panel.getByRole('button',{name:'Применить выбор и сверить с VPS'}).click()
+    await panel.waitFor({state:'hidden'})
+    assert.deepEqual(dump.calendar_events.map(e => e.id),[event.id,restored.id,pending.id])
+    assert.deepEqual(Object.keys(puts.at(-1)).sort(), ['baseRevision','baseSectionVersions','calendar_events'])
+    assert.equal(await phone.evaluate(() => JSON.parse(localStorage.getItem('sputnik.habits'))[0].id),'unsent-habit')
+    await desktop.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await desktop.locator('.cal-event',{hasText:pending.title}).waitFor()
+    await phone.locator('.cal-event',{hasText:pending.title}).dispatchEvent('click')
+    await phone.locator('.cal-event',{hasText:pending.title}).getByRole('button',{name:'Завершено'}).press('Enter')
+    await phone.waitForFunction(() => JSON.parse(localStorage.getItem('sputnik.calendarWithPendingSections')).some(e=>e.id==='local-evening'&&e.status==='done'))
+    assert.equal(dump.calendar_events.find(e=>e.id===pending.id).status,'done')
+    console.log('PASS pre-upgrade 409 recovery, duplicate suppression, unchanged other sections, continued editing, 22:15 desktop display')
     console.log('PASS initial load, offline restart, unrelated remote change, live desktop refresh, conflicting edits')
   } finally {
     await browser.close()

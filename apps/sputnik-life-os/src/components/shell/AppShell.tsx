@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
 import { KEYS, loadJson } from '../../lib/store'
-import { syncOnResume, pullFromServer, pushLocalToServer } from '../../lib/sync'
+import { SyncReviewPanel } from './SyncReviewPanel'
+import { reviewRequired, syncOnResume, pullFromServer, pushLocalToServer } from '../../lib/sync'
 import { warmMany } from '../../lib/image-cache'
 import type { Sphere } from '../../lib/types'
 import { WeeksCountdownToggle } from '../common/WeeksCountdownToggle'
@@ -24,6 +25,17 @@ export function AppShell() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [syncMsg, setSyncMsg] = useState('')
+  const [needsReview, setNeedsReview] = useState(reviewRequired)
+  const [reviewOpen, setReviewOpen] = useState(false)
+  useEffect(() => {
+    const refresh = () => setNeedsReview(reviewRequired())
+    window.addEventListener('sputnik-review', refresh)
+    window.addEventListener('storage', refresh)
+    return () => {
+      window.removeEventListener('sputnik-review', refresh)
+      window.removeEventListener('storage', refresh)
+    }
+  }, [])
   const meta = loadJson<{ lastSync?: string }>(KEYS.syncMeta, {})
   const [sync, setSync] = useState(meta.lastSync ?? 'ещё не было')
 
@@ -207,6 +219,8 @@ export function AppShell() {
         </div>
       </header>
 
+      {needsReview && <div className="shell__toast">Есть локальные изменения, требующие сверки. <button type="button" onClick={() => setReviewOpen(true)}>Сверить изменения</button></div>}
+      {reviewOpen && <SyncReviewPanel onClose={(message) => { setReviewOpen(false); if (message) setSyncMsg(message) }} />}
       {syncMsg && <div className="shell__toast">{syncMsg}</div>}
       <BackupSettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
 
@@ -216,7 +230,7 @@ export function AppShell() {
 
       <footer className="shell__foot">
         <span className="shell__mono">LAST_SYNC: {sync}</span>
-        <span className="shell__mono shell__ok">DATA_INTEGRITY: OPTIMAL</span>
+        <span className="shell__mono shell__ok">{needsReview ? 'ОЖИДАЕТ СВЕРКИ' : 'SPUTNIK'}</span>
       </footer>
 
       <WeeksCountdownToggle />

@@ -367,3 +367,11 @@
     display: contents;
   }
 }
+
+.sync-review-wrap { position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center; background: #001019bf; padding: 12px; }
+.sync-review { width: min(100%, 40rem); max-height: 90dvh; overflow-y: auto; background: #102631; color: #edf6f7; padding: 18px; border: 1px solid #427583; border-radius: 12px; }
+.sync-review h2 { margin: 0; }
+.sync-review-list { max-height: 38dvh; overflow-y: auto; }
+.sync-review-list label { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid #36525f; }
+.sync-review-list small { display: block; margin-top: 4px; }
+.sync-review button, .shell__toast button { background: #163b46; color: #fff; border: 1px solid #598792; border-radius: 6px; padding: 8px; margin: 4px; cursor: pointer; }
