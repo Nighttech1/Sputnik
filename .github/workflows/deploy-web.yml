@@ -71,3 +71,7 @@ jobs:
           ssh -T -p 22 "${opts[@]}" "$target" "if [ \$(id -u) = 0 ]; then bash /tmp/publish-sputnik-$release.sh $release; else sudo -n bash /tmp/publish-sputnik-$release.sh $release; fi"
           curl -fsS --max-time 15 -H 'Cache-Control: no-cache' "https://sputnik.nighttech.ru/?release=$release" -o "$tmp_dir/live.html"
           cmp apps/sputnik-life-os/dist/index.html "$tmp_dir/live.html"
+          asset=$(grep -oE 'src="/assets/[^"]+\.js"' "$tmp_dir/live.html" | head -1 | cut -d'"' -f2)
+          test -n "$asset"
+          curl -fsS --max-time 20 "https://sputnik.nighttech.ru$asset" -o "$tmp_dir/live.js"
+          cmp "apps/sputnik-life-os/dist$asset" "$tmp_dir/live.js"

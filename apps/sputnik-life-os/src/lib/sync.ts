@@ -334,8 +334,8 @@ export function pushLocalToServer(): Promise<string> {
 
 async function pushLocalToServerOnce(): Promise<string> {
   const generation = localGeneration
-  const base = parseRevision(readSyncMeta().syncRevision)
-  if (base === undefined) throw new Error('Нет исходной версии сервера. Локальные данные сохранены.')
+  // Revision zero is the existing bootstrap protocol for a new server.
+  const base = parseRevision(readSyncMeta().syncRevision) ?? 0
 
   let body = buildPushBody()
   let revision = base
