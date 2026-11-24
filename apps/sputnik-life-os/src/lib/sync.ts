@@ -390,8 +390,10 @@ function wireValues(live: SyncBundle): Record<string,Value> {
 // Recompute derived percentages only on goals affected by edits to their children.
 function updateProgress(value:Value, previous:Sphere[]) {
   const spheres = value as unknown as Sphere[]
+  // Compare the same JSON representation that devices write and merge.
+  const priorSpheres: Sphere[] = JSON.parse(JSON.stringify(previous))
   for (const sphere of spheres) {
-    const old = previous.find(s=>s.id === sphere.id)
+    const old = priorSpheres.find(s=>s.id === sphere.id)
     if (!old || sameValue(old,sphere)) continue
     const years = new Set<number>()
     for (const [month, data] of Object.entries(sphere.months)) {

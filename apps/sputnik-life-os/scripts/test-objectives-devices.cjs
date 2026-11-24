@@ -63,7 +63,17 @@ async function run() {
     await phone.page.getByRole('button',{name:'Применить выбор для целей'}).click()
     await waitValue(pc.page,3,'Старая локальная задача')
     assert.equal(getDays(await read()).length,4)
-    console.log('PASS open objectives boards, phone add, concurrent offline and online field edits, legacy recovery, real SQLite readback')
+    await phone.page.getByRole('button', {name:/Тестовая сфера/}).click()
+    phone.state.offline = true
+    await phone.day.nth(0).fill('Название с телефона')
+    await pc.day.nth(0).fill('Название с компьютера')
+    await pc.page.waitForFunction(() => !localStorage.getItem('sputnik.syncDirty'))
+    phone.state.offline = false
+    await phone.page.evaluate(() => window.dispatchEvent(new Event('online')))
+    await phone.page.waitForFunction(() => localStorage.getItem('sputnik.syncReviewRequired') === '1')
+    assert.equal(getDays(await read())[0].text, 'Название с компьютера')
+    assert.equal(await phone.day.nth(0).inputValue(), 'Название с телефона')
+    console.log('PASS open objectives boards, concurrent edits, same-field conflict preserves both variants, legacy recovery, real SQLite readback')
   } finally { await browser.close() }
 }
 run().catch(e=>{console.error(e);process.exitCode=1})

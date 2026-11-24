@@ -241,7 +241,7 @@ export function SphereBoard({ open, onClose, initial = DEMO_SPHERE, onSphereChan
     const existing = nextSphere.months[key] ?? { goals: [] }
     commitSphere({
       ...nextSphere,
-      months: { ...nextSphere.months, [key]: { goals: [...existing.goals, goal] } },
+      months: { ...nextSphere.months, [key]: { ...existing, goals: [...existing.goals, goal] } },
     })
     requestAnimationFrame(() => {
       requestAnimationFrame(() => panRef.current?.panToEnd())
