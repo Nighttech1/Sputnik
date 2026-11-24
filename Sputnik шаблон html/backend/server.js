@@ -417,6 +417,7 @@ app.get('/api/sync', authMiddleware, async (req, res) => {
     delete dump.syncUpdatedAt;
     const meta = await readSyncMeta(syncService);
     res.set('Content-Type', 'application/json; charset=utf-8');
+    res.set('X-Sputnik-Time', String(Date.now()));
     res.json({
       success: true,
       ...dump,
@@ -441,6 +442,7 @@ app.get('/api/sync', authMiddleware, async (req, res) => {
  */
 app.put('/api/sync', authMiddleware, async (req, res) => {
   try {
+    const { stampObjectiveTitles } = await import('./objective-titles-v1.mjs');
     const { spheres, habits, dreams, milestones, settings, section_backgrounds, calendar_events } = req.body;
     const currentDump = syncService.getFullDumpAsync
       ? await syncService.getFullDumpAsync()
@@ -592,7 +594,9 @@ app.put('/api/sync', authMiddleware, async (req, res) => {
     delete dump.syncRevision;
     delete dump.syncUpdatedAt;
     delete dump.baseRevision;
-    if (Array.isArray(spheres)) dump.spheres = spheres;
+    if (Array.isArray(spheres)) {
+      dump.spheres = stampObjectiveTitles(currentDump.spheres, spheres, Date.now(), require('node:crypto').randomUUID, true);
+    }
     if (Array.isArray(habits)) dump.habits = habits;
     if (Array.isArray(dreams)) dump.dreams = dreams;
     if (milestones && typeof milestones === 'object') dump.milestones = milestones;

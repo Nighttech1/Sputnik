@@ -5,6 +5,7 @@ import { keepCalendarCopy } from './calendar-recovery-copy'
 import { calendarDifferences, mergeCalendar, reviewedCalendar, sameValue } from './calendar-reconcile'
 import type { Sphere } from './types'
 import { DEMO_SPHERE } from './mock-data'
+import { observeServerClock, timestampRenames } from './objective-titles'
 import { normalizeDream, normalizeSphere } from './normalize'
 import { KEYS, loadJson, saveJson, setLocalSaveListener } from './store'
 
@@ -161,12 +162,14 @@ function parseRevision(value: unknown): number | undefined {
  */
 export async function fetchSyncBundle(): Promise<SyncBundle> {
   try {
+    const start = performance.now()
     const res = await fetch(`${SYNC_BASE}/api/sync`, {
       method: 'GET',
       cache: 'no-store',
       headers: authHeaders(),
     })
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    observeServerClock(res, start)
     const data = await res.json()
     return parseSyncPayload(data, 'sync')
   } catch {
@@ -686,7 +689,9 @@ export async function completeGoalReview(review:SyncReview, selected:Set<string>
   if (live.sectionVersions.spheres!==review.live.sectionVersions.spheres) throw new Error('Цели на сервере изменились. Открой сверку заново.')
   const result=reviewGoals(JSON.parse(review.snapshot[KEYS.spheres] ?? '[]'),wireValues(live).spheres,selected)
   checkSnapshot(review.snapshot)
-  live=await saveGoalTree(live,updateProgress(result.value!,live.spheres))
+  const recovered = result.value as unknown as Sphere[]
+  const stamped = timestampRenames(live.spheres, recovered, true)
+  live=await saveGoalTree(live,updateProgress(stamped as unknown as Value,live.spheres))
   checkSnapshot(review.snapshot)
   acceptGoalTree(live)
   const snapshot=snapshotLocalPushKeys()
@@ -882,7 +887,9 @@ export async function hydrateFromServerOnOpen(): Promise<{
   const generation = localGeneration
   const headers = authHeaders()
   if (appliedTag && appliedTag.revision === readSyncMeta().syncRevision) headers['If-None-Match'] = appliedTag.etag
+  const start = performance.now()
   const response = await fetch(`${SYNC_BASE}/api/sync`,{method:'GET',cache:'no-store',headers})
+  observeServerClock(response, start)
   if (response.status === 304) return {applied:false,reason:'already_current'}
   if (!response.ok) throw new Error(`VPS ответил ${response.status}. Показываю данные устройства.`)
   const live = parseSyncPayload(await response.json(),'sync')

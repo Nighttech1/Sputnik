@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { SphereBoard } from './SphereBoard'
 import { SphereHudIcon } from './SphereHudIcon'
 import { loadSpheres } from '../../lib/sync'
-import { KEYS, loadJson, saveJson } from '../../lib/store'
+import { saveObjectiveChanges } from '../../lib/objective-titles'
+import { KEYS, loadJson } from '../../lib/store'
 import { cachedUrl, warm } from '../../lib/image-cache'
 import type { Sphere } from '../../lib/types'
 import { DEMO_SPHERE } from '../../lib/mock-data'
@@ -166,8 +167,7 @@ export function ObjectivesPage() {
         onClose={() => setOpenId(null)}
         onSphereChange={(s) => {
           const next = spheres.some(x => x.id === s.id) ? spheres.map(x => x.id === s.id ? s : x) : [...spheres, s]
-          saveJson(KEYS.spheres, next)
-          setSpheres(next)
+          setSpheres(saveObjectiveChanges(next))
         }}
         initial={
           openId && spheres.some((s) => s.id === openId)

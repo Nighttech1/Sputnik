@@ -23,7 +23,11 @@ async function run() {
     async function device(mobile) {
       const ctx=await browser.newContext({viewport:mobile?{width:390,height:844}:{width:1300,height:900}})
       const state={offline:false}
-      await ctx.addInitScript(()=>sessionStorage.setItem('sputnik.unlocked','1'))
+      await ctx.addInitScript(mobile => {
+        sessionStorage.setItem('sputnik.unlocked','1')
+        const realNow = Date.now.bind(Date)
+        Date.now = () => realNow() + (mobile ? 600000 : -600000)
+      },mobile)
       await ctx.route('**/*',async route=>{
         const u=new URL(route.request().url())
         if(u.origin!==web)return route.abort()
@@ -82,14 +86,40 @@ async function run() {
     await phone.page.getByRole('button', {name:/Тестовая сфера/}).click()
     phone.state.offline = true
     await phone.day.nth(0).fill('Название с телефона')
+    await new Promise(resolve => setTimeout(resolve,150))
     await pc.day.nth(0).fill('Название с компьютера')
     await pc.page.waitForFunction(() => !localStorage.getItem('sputnik.syncDirty'))
     phone.state.offline = false
     await phone.page.evaluate(() => window.dispatchEvent(new Event('online')))
-    await phone.page.waitForFunction(() => localStorage.getItem('sputnik.syncReviewRequired') === '1')
-    assert.equal(getDays(await read())[0].text, 'Название с компьютера')
-    assert.equal(await phone.day.nth(0).inputValue(), 'Название с телефона')
-    console.log('PASS open objectives boards, concurrent edits, same-field conflict preserves both variants, legacy recovery, real SQLite readback')
+    await waitValue(phone.page,0,'Название с компьютера')
+    assert.equal(getDays(await read())[0].text,'Название с компьютера')
+    // Reverse the order of editing and delivery: the phone edits last, offline.
+    phone.state.offline = true
+    await pc.day.nth(0).fill('Более раннее название')
+    await pc.page.waitForFunction(() => !localStorage.getItem('sputnik.syncDirty'))
+    await phone.day.nth(0).fill('Последнее название')
+    await phone.page.reload()
+    await phone.page.getByRole('button',{name:/Тестовая сфера/}).click()
+    phone.state.offline = false
+    await phone.page.evaluate(() => window.dispatchEvent(new Event('online')))
+    await waitValue(pc.page,0,'Последнее название')
+    const current = await read()
+    assert.equal(getDays(current).filter(day => day.id === 'a').length,1)
+    assert.equal(getDays(current)[0].text,'Последнее название')
+    assert.equal(getDays(current)[1].text,'Правка Б')
+    for (const device of [phone,pc]) assert.equal(
+      await device.page.evaluate(() => localStorage.getItem('sputnik.syncReviewRequired')),null)
+    // An online API client without clock support renames a previously timed
+    // task. Keeping a stale stamp in the payload must not date the new title.
+    const oldStamp = getDays(current)[0].titleEdit
+    getDays(current)[0].text = 'Название из API'
+    const apiEdit = await fetch(api,{method:'PUT',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({spheres:current.spheres,baseRevision:current.syncRevision})})
+    assert.equal(apiEdit.status,200)
+    await waitValue(phone.page,0,'Название из API')
+    await waitValue(pc.page,0,'Название из API')
+    assert((getDays(await read())[0].titleEdit.at) > oldStamp.at)
+    console.log('PASS newest rename on both devices, reversed offline delivery, offline restart, API rename, single stored title')
   } finally { await browser.close() }
 }
 run().catch(e=>{console.error(e);process.exitCode=1})

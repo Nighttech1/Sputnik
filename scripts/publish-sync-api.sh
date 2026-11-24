@@ -26,6 +26,15 @@ delta="/tmp/sputnik-api-$release.diff"
 backup="/var/backups/sputnik/api-$release.js"
 tmp=$(mktemp "$(dirname "$server")/.sputnik-sync-XXXXXX.js")
 trap 'rm -f -- "$tmp" "$delta" "/tmp/publish-api-$release.sh"' EXIT
+helper="$(dirname "$server")/objective-titles-v1.mjs"
+source="/tmp/objective-titles-$release.mjs"
+node --check "$source"
+if [ -e "$helper" ]; then
+  cmp -- "$source" "$helper"
+else
+  install -m 644 "$source" "$helper"
+fi
+rm -f -- "$source"
 if ! patch --reject-file=- --silent --batch --forward --fuzz=0 -o "$tmp" "$server" "$delta"; then
   if patch --silent --dry-run --batch --reverse --fuzz=0 "$server" "$delta"; then exit 0; fi
   echo "Installed API differs from patch context"; exit 1

@@ -16,6 +16,7 @@ import {
   type CalendarEventStatus,
   type Habit,
 } from '../../lib/store'
+import { saveObjectiveChanges } from '../../lib/objective-titles'
 import type { Sphere } from '../../lib/types'
 import { CreateEventDialog } from './CreateEventDialog'
 import { EventHoverCard } from './EventHoverCard'
@@ -284,8 +285,7 @@ export function TemporalPage() {
   }, [])
 
   const persistSpheres = useCallback((next: Sphere[]) => {
-    setSpheres(next)
-    saveJson(KEYS.spheres, next)
+    setSpheres(saveObjectiveChanges(next))
   }, [])
 
   const persistSphereColors = useCallback((next: Record<string, string>) => {
