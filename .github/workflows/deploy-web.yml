@@ -7,6 +7,9 @@ on:
       - 'apps/sputnik-life-os/src/features/temporal/calendarUtils.ts'
       - 'apps/sputnik-life-os/src/features/temporal/TemporalPage.tsx'
       - 'apps/sputnik-life-os/src/features/temporal/TemporalPage.css'
+      - 'apps/sputnik-life-os/src/components/shell/AppShell.tsx'
+      - 'apps/sputnik-life-os/src/lib/sync.ts'
+      - 'apps/sputnik-life-os/scripts/test-calendar-devices.cjs'
   workflow_dispatch:
 permissions:
   contents: read
@@ -33,6 +36,15 @@ jobs:
           if grep -Eq 'localhost:3099|127\.0\.0\.1:3099' dist/assets/*.js; then
             exit 1
           fi
+      - name: Verify calendar across two browser profiles
+        working-directory: apps/sputnik-life-os
+        run: |
+          npx --no-install playwright install --with-deps chromium
+          npm run preview -- --host 127.0.0.1 --port 4173 --strictPort > /tmp/sputnik-preview.log 2>&1 &
+          preview_pid=$!
+          trap 'kill "$preview_pid" 2>/dev/null || true' EXIT
+          curl -fsS --retry 15 --retry-connrefused --retry-delay 1 http://127.0.0.1:4173/ -o /dev/null
+          node scripts/test-calendar-devices.cjs
       - name: Publish validated bundle
         shell: bash
         env:
@@ -57,4 +69,5 @@ jobs:
           scp -P 22 "${opts[@]}" "$tmp_dir/sputnik-$release.tar.gz" "$target:/tmp/"
           scp -P 22 "${opts[@]}" scripts/publish-sputnik-web.sh "$target:/tmp/publish-sputnik-$release.sh"
           ssh -T -p 22 "${opts[@]}" "$target" "if [ \$(id -u) = 0 ]; then bash /tmp/publish-sputnik-$release.sh $release; else sudo -n bash /tmp/publish-sputnik-$release.sh $release; fi"
-          curl -fsS --max-time 15 -o /dev/null https://sputnik.nighttech.ru/
+          curl -fsS --max-time 15 -H 'Cache-Control: no-cache' "https://sputnik.nighttech.ru/?release=$release" -o "$tmp_dir/live.html"
+          cmp apps/sputnik-life-os/dist/index.html "$tmp_dir/live.html"

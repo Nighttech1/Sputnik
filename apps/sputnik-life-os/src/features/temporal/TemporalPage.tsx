@@ -31,7 +31,6 @@ import {
   eventLayout,
   gridHeightPx,
   hoursList,
-  loadOrSeedCalendarEvents,
   miniMonthCells,
   minutesFromGridY,
   resolveEventDescription,
@@ -232,7 +231,7 @@ function dayIndexFromClientX(
 
 export function TemporalPage() {
   const [viewDate, setViewDate] = useState(() => new Date())
-  const [events, setEvents] = useState<CalendarEvent[]>(() => loadOrSeedCalendarEvents())
+  const [events, setEvents] = useState<CalendarEvent[]>(() => loadJson(KEYS.calendarEvents, []))
   const [spheres, setSpheres] = useState<Sphere[]>(() => loadJson(KEYS.spheres, []))
   const [habits, setHabits] = useState<Habit[]>(() => normalizeHabits(loadJson(KEYS.habits, [])))
   const [sphereColors, setSphereColors] = useState<Record<string, string>>(() =>
@@ -257,10 +256,10 @@ export function TemporalPage() {
       setEvents(loadJson(KEYS.calendarEvents, []))
       setSphereColors(loadJson(KEYS.sphereColors, {}))
     }
-    window.addEventListener('sputnik-sync', refresh)
+    window.addEventListener('sputnik-remote-applied', refresh)
     window.addEventListener('storage', refresh)
     return () => {
-      window.removeEventListener('sputnik-sync', refresh)
+      window.removeEventListener('sputnik-remote-applied', refresh)
       window.removeEventListener('storage', refresh)
     }
   }, [])

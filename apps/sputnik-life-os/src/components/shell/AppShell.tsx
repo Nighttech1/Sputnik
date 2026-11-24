@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
 import { KEYS, loadJson } from '../../lib/store'
-import { hydrateFromServerOnOpen, pullFromServer, pushLocalToServer } from '../../lib/sync'
+import { syncOnResume, pullFromServer, pushLocalToServer } from '../../lib/sync'
 import { warmMany } from '../../lib/image-cache'
 import type { Sphere } from '../../lib/types'
 import { WeeksCountdownToggle } from '../common/WeeksCountdownToggle'
@@ -44,41 +44,36 @@ export function AppShell() {
     return () => window.removeEventListener('sputnik-sync', onSync)
   }, [])
 
-  // Keep an already-open browser tab current when the phone/Flutter client
-  // publishes a newer VPS revision. The sync layer refuses thinner/older data.
   useEffect(() => {
-    const timer = window.setInterval(() => {
-      void hydrateFromServerOnOpen().then((res) => {
-        if (!res.applied) return
-        const t = new Date().toLocaleTimeString('en-GB', { hour12: false })
-        setSync(t)
-        setSyncMsg(`Новые данные с сервера ${t}`)
-        // Remote state is announced by the sync layer; keep navigation and cards open.
-      }).catch(() => {
-        // Offline is expected; local-first data remains available.
-      })
-    }, 15000)
-    return () => window.clearInterval(timer)
-  }, [])
-
-  // C-158: on open — show latest from VPS (anti-thin wipe inside hydrate)
-  useEffect(() => {
-    let cancelled = false
-    void (async () => {
+    let running = false
+    let mounted = true
+    const refresh = async () => {
+      if (running || document.hidden) return
+      running = true
       try {
-        const res = await hydrateFromServerOnOpen()
-        if (cancelled) return
-        if (res.applied) {
+        const result = await syncOnResume()
+        if (mounted && result?.applied) {
           const t = new Date().toLocaleTimeString('en-GB', { hour12: false })
           setSync(t)
-          setSyncMsg(`Актуальные данные с сервера ${t}`)
+          setSyncMsg(`Новые данные с сервера ${t}`)
         }
-      } catch {
-        /* offline — local cache remains */
+      } catch (err) {
+        if (mounted) setSyncMsg(err instanceof Error ? err.message : 'Правки ожидают отправки')
+      } finally {
+        running = false
       }
-    })()
+    }
+    void refresh()
+    const timer = window.setInterval(refresh, 15000)
+    window.addEventListener('online', refresh)
+    window.addEventListener('focus', refresh)
+    document.addEventListener('visibilitychange', refresh)
     return () => {
-      cancelled = true
+      mounted = false
+      window.clearInterval(timer)
+      window.removeEventListener('online', refresh)
+      window.removeEventListener('focus', refresh)
+      document.removeEventListener('visibilitychange', refresh)
     }
   }, [])
 

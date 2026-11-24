@@ -40,9 +40,10 @@ let pushQueue: Promise<unknown> = Promise.resolve()
 let pushing = 0
 let localGeneration = 0
 const DIRTY_KEY = 'sputnik.syncDirty'
+const CALENDAR_ONLY = 'sputnik.syncCalendarOnly'
 const VERSIONS_KEY = 'sputnik.syncSectionVersions'
 export function isSyncEditing(): boolean {
-  return Boolean(document.querySelector('[data-sync-editing="true"], [role="dialog"]') ||
+  return Boolean(document.body.classList.contains('cal-dragging') || document.querySelector('[data-sync-editing="true"], [role="dialog"]') ||
     document.activeElement?.matches('input, textarea, [contenteditable="true"]'))
 }
 
@@ -56,6 +57,8 @@ function authHeaders(): Record<string, string> {
 
 function queueServerPush(key: string) {
   if (applyingRemote || !PUSH_KEYS.has(key)) return
+  if (!localStorage.getItem(DIRTY_KEY) && key === KEYS.calendarEvents) localStorage.setItem(CALENDAR_ONLY, '1')
+  if (key !== KEYS.calendarEvents) localStorage.removeItem(CALENDAR_ONLY)
   localGeneration++
   localStorage.setItem(DIRTY_KEY, '1')
   window.clearTimeout(pushTimer)
@@ -121,6 +124,7 @@ export async function fetchSyncBundle(): Promise<SyncBundle> {
   try {
     const res = await fetch(`${SYNC_BASE}/api/sync`, {
       method: 'GET',
+      cache: 'no-store',
       headers: authHeaders(),
     })
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
@@ -244,39 +248,6 @@ function snapshotLocalPushKeys(): Record<string, string | null> {
   return out
 }
 
-/** Restore push-key snapshot without triggering autopush. */
-function restoreLocalPushKeys(snapshot: Record<string, string | null>) {
-  applyingRemote = true
-  try {
-    for (const [key, value] of Object.entries(snapshot)) {
-      if (value === null) localStorage.removeItem(key)
-      else localStorage.setItem(key, value)
-    }
-  } finally {
-    applyingRemote = false
-  }
-}
-
-/**
- * Learn syncRevision from GET without wiping local dumps (C-149).
- * Does not call applySyncBundle — only writeSyncMeta.
- */
-async function ensureSyncRevisionKnown(refresh = false): Promise<number | undefined> {
-  const existing = parseRevision(readSyncMeta().syncRevision)
-  if (!refresh && existing !== undefined) return existing
-  try {
-    const remote = await fetchSyncBundle()
-    if (remote.source !== 'sync' || remote.syncRevision === undefined) return undefined
-    writeSyncMeta({
-      syncRevision: remote.syncRevision,
-      ...(remote.syncUpdatedAt !== undefined ? { syncUpdatedAt: remote.syncUpdatedAt } : {}),
-    })
-    return remote.syncRevision
-  } catch {
-    return undefined
-  }
-}
-
 /** Build PUT body from current localStorage. Never includes empty calendar (C-01). */
 function buildPushBody(): Record<string, unknown> {
   const spheres = loadJson<Sphere[]>(KEYS.spheres, [])
@@ -352,13 +323,6 @@ function parsePushError(
   return { detail, code }
 }
 
-/**
- * Send current local data to the server. Never sends an empty wipe.
- * C-149: learn missing revision without wipe; on STALE/REQUIRED snapshot → pull →
- * restore → retry PUT once.
- * After a server restore/migration, INVALID refreshes only revision metadata,
- * preserving unsaved local edits before a single retry.
- */
 export function pushLocalToServer(): Promise<string> {
   // Autosave and the manual upload button can fire together. Build each dump
   // only after the preceding save has updated the revision metadata.
@@ -370,82 +334,47 @@ export function pushLocalToServer(): Promise<string> {
 
 async function pushLocalToServerOnce(): Promise<string> {
   const generation = localGeneration
-  await ensureSyncRevisionKnown()
+  const base = parseRevision(readSyncMeta().syncRevision)
+  if (base === undefined) throw new Error('Нет исходной версии сервера. Локальные данные сохранены.')
 
-  const putOnce = async (): Promise<Response> => {
-    const body = buildPushBody()
-    if (!Object.keys(body).length) {
-      throw new Error('Локально пусто — на сервер ничего не отправляю')
+  let body = buildPushBody()
+  let revision = base
+  let fresh: SyncBundle | undefined
+  const proof = loadJson<Record<string, string>>(VERSIONS_KEY, {}).calendar_events
+  if (localStorage.getItem(CALENDAR_ONLY) && proof && Array.isArray(body.calendar_events)) {
+    const live = await fetchSyncBundle()
+    if (live.source !== 'sync' || live.syncRevision === undefined || !live.sectionVersions?.calendar_events) {
+      throw new Error('Нет связи с календарём. Правки сохранены на этом устройстве.')
     }
-    // C-148/C-149: always send baseRevision when known (incl. 0 bootstrap).
-    const storedRev = parseRevision(readSyncMeta().syncRevision)
-    if (storedRev !== undefined) {
-      body.baseRevision = storedRev
+    if (generation !== localGeneration) throw new Error('Ожидаю сохранения последних правок.')
+    if (live.syncRevision >= base && JSON.stringify(live.calendarEvents) === JSON.stringify(body.calendar_events)) {
+      // The earlier PUT may have succeeded even if the browser missed its response.
+      applySyncBundle(live)
+      localStorage.removeItem(DIRTY_KEY)
+      localStorage.removeItem(CALENDAR_ONLY)
+      window.dispatchEvent(new CustomEvent('sputnik-remote-applied'))
+      markSyncTime('sync', live)
+      return readSyncMeta().lastSync ?? ''
     }
-    return fetch(`${SYNC_BASE}/api/sync`, {
-      method: 'PUT',
-      headers: authHeaders(),
-      body: JSON.stringify(body),
-    })
+    if (live.syncRevision < base || live.sectionVersions.calendar_events !== proof) {
+      throw new Error('Календарь изменён на двух устройствах. Локальная версия сохранена.')
+    }
+    // Only the calendar is sent. The live snapshot supplies unrelated remote changes.
+    body = { calendar_events: body.calendar_events, baseSectionVersions: { calendar_events: proof } }
+    revision = live.syncRevision
+    fresh = live
   }
-
-  let res = await putOnce()
+  const res = await fetch(`${SYNC_BASE}/api/sync`, {
+    method: 'PUT', headers: authHeaders(), body: JSON.stringify({ ...body, baseRevision: revision }),
+  })
   if (!res.ok) {
-    let errBody: { message?: string; code?: string; error?: string } | null = null
-    try {
-      errBody = (await res.json()) as {
-        message?: string
-        code?: string
-        error?: string
-      }
-    } catch {
-      /* ignore */
-    }
-    let { detail, code } = parsePushError(res.status, errBody)
-    // Never upgrade the revision of an unmerged stale full dump: that could
-    // erase changes from the other device, including intentional deletions.
-    if (res.status === 409) throw new Error(`${detail} Локальные изменения сохранены; требуется согласование версий.`)
-
-    // C-149: preserve local intent, refresh revision, retry PUT exactly once.
-    if (
-      res.status === 409 &&
-      (code === 'SYNC_STALE' || code === 'SYNC_REVISION_REQUIRED' || code === 'SYNC_REVISION_INVALID')
-    ) {
-      const snapshot = snapshotLocalPushKeys()
-      if (code === 'SYNC_REVISION_INVALID') {
-        const refreshed = await ensureSyncRevisionKnown(true)
-        if (refreshed === undefined) throw new Error(detail)
-      } else {
-        try {
-          await pullFromServer()
-        } catch {
-          /* pull best-effort; still try restore + retry if meta advanced */
-        }
-        restoreLocalPushKeys(snapshot)
-      }
-      const retryRes = await putOnce()
-      if (retryRes.ok) {
-        res = retryRes
-      } else {
-        let retryErr: { message?: string; code?: string; error?: string } | null = null
-        try {
-          retryErr = (await retryRes.json()) as {
-            message?: string
-            code?: string
-            error?: string
-          }
-        } catch {
-          /* ignore */
-        }
-        ;({ detail, code } = parsePushError(retryRes.status, retryErr))
-        throw new Error(detail)
-      }
-    } else {
-      throw new Error(detail)
-    }
+    const err = await res.json().catch(() => null)
+    const { detail } = parsePushError(res.status, err)
+    throw new Error(res.status === 409 ? `${detail} Локальные изменения сохранены.` : detail)
   }
 
   let newRev: number | undefined
+  let acceptedVersions: Record<string, string> | undefined
   let newUpdatedAt: number | null | undefined
   try {
     const okBody = (await res.json()) as {
@@ -454,14 +383,31 @@ async function pushLocalToServerOnce(): Promise<string> {
       sectionVersions?: Record<string, string>
     }
     newRev = parseRevision(okBody.syncRevision)
-    if (okBody.sectionVersions) saveJson(VERSIONS_KEY, okBody.sectionVersions)
+    acceptedVersions = okBody.sectionVersions
     if (typeof okBody.syncUpdatedAt === 'number') newUpdatedAt = okBody.syncUpdatedAt
     else if (okBody.syncUpdatedAt == null) newUpdatedAt = null
   } catch {
     /* ignore malformed success body */
   }
   const t = new Date().toLocaleTimeString('en-GB', { hour12: false })
-  if (generation === localGeneration) localStorage.removeItem(DIRTY_KEY)
+  if (newRev === undefined) throw new Error('Сервер не подтвердил версию. Правки сохранены локально.')
+  if (fresh && fresh.syncRevision !== base && generation !== localGeneration) {
+    // Keep the old global baseline for any concurrently edited non-calendar sections.
+    if (acceptedVersions?.calendar_events) {
+      saveJson(VERSIONS_KEY, { ...loadJson(VERSIONS_KEY, {}), calendar_events: acceptedVersions.calendar_events })
+    }
+    return t
+  }
+  if (fresh && fresh.syncRevision !== base) {
+    applySyncBundle({ ...fresh, calendarEvents: body.calendar_events as CalendarEvent[],
+      syncRevision: newRev, sectionVersions: acceptedVersions ?? fresh.sectionVersions })
+    window.dispatchEvent(new CustomEvent('sputnik-remote-applied'))
+  }
+  if (acceptedVersions) saveJson(VERSIONS_KEY, acceptedVersions)
+  if (generation === localGeneration) {
+    localStorage.removeItem(DIRTY_KEY)
+    localStorage.removeItem(CALENDAR_ONLY)
+  }
   markSyncTime('sync', {
     ...(newRev !== undefined ? { syncRevision: newRev } : {}),
     ...(newUpdatedAt !== undefined ? { syncUpdatedAt: newUpdatedAt } : {}),
@@ -475,6 +421,7 @@ export async function pullFromServer(): Promise<SyncBundle> {
   if (live.source !== 'sync' || !live.spheres.length) {
     throw new Error('Сервер не отдал ваши данные')
   }
+  if (localStorage.getItem(DIRTY_KEY) || pushing) throw new Error('На устройстве есть неотправленные правки. Скачивание отложено.')
   applyingRemote = true
   try {
     applySyncBundle(live)
@@ -604,6 +551,9 @@ export async function hydrateFromServerOnOpen(): Promise<{
   if (live.source !== 'sync' || !live.spheres.length) {
     return { applied: false, reason: 'server_empty_or_unreachable' }
   }
+  if ((live.syncRevision ?? 0) < (readSyncMeta().syncRevision ?? 0)) {
+    return { applied: false, reason: 'older_response' }
+  }
   const before = JSON.stringify(snapshotLocalPushKeys())
   applyingRemote = true
   try {
@@ -619,6 +569,17 @@ export async function hydrateFromServerOnOpen(): Promise<{
     reason: applied ? 'applied_vps' : 'already_current_or_refused_thin',
     syncRevision: live.syncRevision,
   }
+}
+
+// Retry a persisted save after suspension/offline, using its original baseline.
+export async function syncOnResume() {
+  if (pushing || isSyncEditing()) return
+  if (localStorage.getItem(DIRTY_KEY)) {
+    window.clearTimeout(pushTimer)
+    await pushLocalToServer()
+    return
+  }
+  return hydrateFromServerOnOpen()
 }
 
 /** Load spheres: prefer VPS hydrate, then local, then seed/demo. */

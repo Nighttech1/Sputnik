@@ -4,7 +4,6 @@ import {
   saveJson,
   type CalendarEvent,
   type CalendarStatsSnapshot,
-  type Habit,
 } from '../../lib/store'
 import {
   monthKey,
@@ -413,101 +412,6 @@ export function appendDayTaskToWeek(
   })
   if (!found) return null
   return { spheres: next, dayTaskId }
-}
-
-/** Seed 1–3 events from real local data when calendar is empty. */
-export function loadOrSeedCalendarEvents(): CalendarEvent[] {
-  const existing = loadJson<CalendarEvent[]>(KEYS.calendarEvents, [])
-  if (existing.length) return existing
-
-  const spheres = loadJson<Sphere[]>(KEYS.spheres, [])
-  const habits = loadJson<Habit[]>(KEYS.habits, [])
-  const now = new Date()
-  const mk = monthKey(now.getFullYear(), now.getMonth() + 1)
-  const events: CalendarEvent[] = []
-  const stamp = () => new Date().toISOString()
-
-  let monthTasks: DayTaskOption[] = []
-  for (const s of spheres) {
-    const month = s.months[mk]
-    if (!month) continue
-    for (const g of month.goals ?? []) {
-      for (const w of g.weeks ?? []) {
-        for (const d of w.days ?? []) {
-          if (!d.text?.trim()) continue
-          monthTasks.push({
-            key: `${s.id}:${g.id}:${w.id}:${d.id}`,
-            text: d.text,
-            description: d.description,
-            sphereId: s.id,
-            yearlyGoalId: g.yearlyGoalId,
-            monthlyGoalId: g.id,
-            weekId: w.id,
-            dayTaskId: d.id,
-          })
-        }
-      }
-    }
-  }
-  if (!monthTasks.length) {
-    monthTasks = collectDayTasks(spheres)
-  }
-
-  const slots = [
-    (() => {
-      const s = new Date(now)
-      s.setHours(9, 0, 0, 0)
-      return s
-    })(),
-    (() => {
-      const s = new Date(now)
-      s.setDate(s.getDate() + 1)
-      s.setHours(10, 0, 0, 0)
-      return s
-    })(),
-  ]
-
-  for (let i = 0; i < Math.min(2, monthTasks.length); i++) {
-    const t = monthTasks[i]!
-    const start = slots[i]!
-    const end = new Date(start)
-    end.setHours(start.getHours() + 1)
-    events.push({
-      id: `cal-seed-task-${t.dayTaskId}-${i}`,
-      kind: 'task',
-      title: t.text,
-      description: t.description,
-      start: toLocalIso(start),
-      end: toLocalIso(end),
-      sphereId: t.sphereId,
-      yearlyGoalId: t.yearlyGoalId,
-      monthlyGoalId: t.monthlyGoalId,
-      weekId: t.weekId,
-      dayTaskId: t.dayTaskId,
-      status: 'not_started',
-      updatedAt: stamp(),
-    })
-  }
-
-  const habit = habits.find((h) => h.name?.trim())
-  if (habit) {
-    const start = new Date(now)
-    start.setHours(7, 0, 0, 0)
-    const end = new Date(start)
-    end.setHours(8, 0, 0, 0)
-    events.push({
-      id: `cal-seed-habit-${habit.id}`,
-      kind: 'habit',
-      title: habit.name,
-      start: toLocalIso(start),
-      end: toLocalIso(end),
-      habitId: habit.id,
-      updatedAt: stamp(),
-    })
-  }
-
-  if (events.length) saveJson(KEYS.calendarEvents, events)
-  return events
 }
 
 export function miniMonthCells(viewDate: Date): Array<{ day: number | null; date: Date | null }> {
