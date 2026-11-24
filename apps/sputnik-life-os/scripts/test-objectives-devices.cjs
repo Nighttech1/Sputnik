@@ -50,6 +50,17 @@ async function run() {
     assert.equal(saved.spheres[0].customSource,'preserve')
     assert.equal(saved.habits[0].id,'untouched')
     assert(writes.every(b=>Object.keys(b).every(k=>['spheres','baseRevision','baseSectionVersions'].includes(k))))
+    for (const device of [phone,pc]) await device.page.locator('.goal-col__logs').dispatchEvent('click')
+    const waitNote = (page, expected) => page.waitForFunction(
+      text => document.querySelector('.logs-fs__editor')?.value === text, expected, {timeout:10000})
+    await phone.page.locator('.logs-fs__editor').fill('Заметка с телефона')
+    await waitNote(pc.page,'Заметка с телефона')
+    await phone.page.getByRole('button',{name:'Undo',exact:true}).click()
+    await waitNote(pc.page,'')
+    await phone.page.getByRole('button',{name:'Redo',exact:true}).click()
+    await waitNote(pc.page,'Заметка с телефона')
+    assert(Object.values((await read()).settings.objectiveNotes).includes('Заметка с телефона'))
+    for (const device of [phone,pc]) await device.page.getByRole('button',{name:'Close logs'}).click()
     // Restore a pre-journal device with an independent local task at an obsolete version.
     await phone.page.evaluate(()=>{
       const s=JSON.parse(localStorage.getItem('sputnik.spheres'))

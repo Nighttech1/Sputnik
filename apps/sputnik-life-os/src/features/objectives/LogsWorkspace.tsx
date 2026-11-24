@@ -36,6 +36,7 @@ export function LogsWorkspace({
   const [text, setText] = useState(() => readNote(periodKey))
   const [history, setHistory] = useState<string[]>([readNote(periodKey)])
   const [histIdx, setHistIdx] = useState(0)
+  const visibleText = useRef(text)
   const taRef = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
@@ -45,13 +46,17 @@ export function LogsWorkspace({
 
   useEffect(() => {
     if (!open) return
+    const reset = (value: string) => {
+      visibleText.current = value
+      setText(value)
+      setHistory([value])
+      setHistIdx(0)
+    }
     const refresh = () => {
       const loaded = readNote(periodKey)
-      setText(loaded)
-      setHistory(h => h.at(-1) === loaded ? h : [loaded])
+      if (loaded !== visibleText.current) reset(loaded)
     }
-    refresh()
-    setHistIdx(0)
+    reset(readNote(periodKey))
     window.addEventListener('sputnik-remote-applied',refresh)
     return () => window.removeEventListener('sputnik-remote-applied',refresh)
   }, [open, periodKey])
@@ -68,6 +73,7 @@ export function LogsWorkspace({
     h.push(next)
     setHistory(h)
     setHistIdx(h.length - 1)
+    visibleText.current = next
     setText(next)
     saveNote(periodKey, next)
   }
@@ -76,15 +82,17 @@ export function LogsWorkspace({
     if (histIdx <= 0) return
     const i = histIdx - 1
     setHistIdx(i)
+    visibleText.current = history[i]
     setText(history[i])
-    saveJson(periodKey, history[i])
+    saveNote(periodKey, history[i])
   }
   const redo = () => {
     if (histIdx >= history.length - 1) return
     const i = histIdx + 1
     setHistIdx(i)
+    visibleText.current = history[i]
     setText(history[i])
-    saveJson(periodKey, history[i])
+    saveNote(periodKey, history[i])
   }
 
   const shiftMonth = (dir: -1 | 1) => {
