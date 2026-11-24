@@ -12,6 +12,11 @@ async function run() {
   assert.equal((await read()).syncRevision,0,'must use an empty isolated database')
   const res=await fetch(api,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({spheres:[sphere],habits:[{id:'untouched',name:'Привычка'}],calendar_events:[],baseRevision:0})})
   assert.equal(res.status,200)
+  const revision=(await read()).syncRevision
+  const rejected=await fetch(api,{method:'PUT',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({settings:{note:'synthetic'},spheres:[],baseRevision:revision})})
+  assert.equal(rejected.status,409,'adding metadata cannot authorize erasing a collection')
+  assert.equal((await read()).syncRevision,revision)
   const browser=await chromium.launch()
   try {
     const writes=[]

@@ -515,9 +515,16 @@ app.put('/api/sync', authMiddleware, async (req, res) => {
       (milestones && Object.keys(milestones).length > 0) ||
       // C-146: key-only calendar restore must not look like an empty dump
       (Array.isArray(calendar_events) && calendar_events.length > 0);
+    // A metadata-only update cannot replace the planning collections. Require the
+    // current revision and an explicit plain object for every submitted section.
+    const metadataKeys = Object.keys(body).filter(k => !['baseRevision', 'baseSectionVersions'].includes(k));
+    const metadataOnly = baseParsed.present && baseParsed.value === serverRevision &&
+      metadataKeys.length > 0 && metadataKeys.every(k =>
+        ['settings', 'section_backgrounds'].includes(k) && body[k] !== null &&
+        typeof body[k] === 'object' && !Array.isArray(body[k]));
     const forceEmptySync = req.get('x-force-empty-sync') === '1' || req.body?.forceEmptySync === true;
     // Защита от нулевого push: не перезаписывать данные на сервере пустым дампом
-    if (currentHasData && !incomingHasData && !forceEmptySync && !['spheres', 'habits', 'dreams', 'milestones', 'calendar_events'].some(k => hasOwn(k) && verified.has(k))) {
+    if (currentHasData && !incomingHasData && !metadataOnly && !forceEmptySync && !['spheres', 'habits', 'dreams', 'milestones', 'calendar_events'].some(k => hasOwn(k) && verified.has(k))) {
       return res.status(409).json({
         success: false,
         error: 'Защита от затирания данных',

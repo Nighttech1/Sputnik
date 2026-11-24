@@ -4,6 +4,8 @@ on:
     branches: [main]
     paths:
       - 'apps/sputnik-life-os/src/**'
+      - 'Sputnik шаблон html/backend/server.js'
+      - 'scripts/publish-sync-api.sh'
       - 'apps/sputnik-life-os/scripts/test-*-devices.cjs'
   workflow_dispatch:
 permissions:
@@ -19,6 +21,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -76,6 +79,13 @@ jobs:
           target="$VPS_USER@$VPS_HOST"
           release="$(date -u +%Y%m%d%H%M%S)-${GITHUB_SHA:0:8}"
           tar -czf "$tmp_dir/sputnik-$release.tar.gz" -C apps/sputnik-life-os/dist .
+          api_path='Sputnik шаблон html/backend/server.js'
+          git diff --no-ext-diff 360635aaa2667d50f6b13bb5720b8bbb14d80348 HEAD -- "$api_path" > "$tmp_dir/api.diff"
+          if [ -s "$tmp_dir/api.diff" ]; then
+            scp -P 22 "${opts[@]}" "$tmp_dir/api.diff" "$target:/tmp/sputnik-api-$release.diff"
+            scp -P 22 "${opts[@]}" scripts/publish-sync-api.sh "$target:/tmp/publish-api-$release.sh"
+            ssh -T -p 22 "${opts[@]}" "$target" "if [ \$(id -u) = 0 ]; then bash /tmp/publish-api-$release.sh $release; else sudo -n bash /tmp/publish-api-$release.sh $release; fi"
+          fi
           scp -P 22 "${opts[@]}" "$tmp_dir/sputnik-$release.tar.gz" "$target:/tmp/"
           scp -P 22 "${opts[@]}" scripts/publish-sputnik-web.sh "$target:/tmp/publish-sputnik-$release.sh"
           ssh -T -p 22 "${opts[@]}" "$target" "if [ \$(id -u) = 0 ]; then bash /tmp/publish-sputnik-$release.sh $release; else sudo -n bash /tmp/publish-sputnik-$release.sh $release; fi"
