@@ -103,7 +103,7 @@ def slot(events, row, lower, upper, links=None):
     return event["id"]
 
 
-def save_plan(api, request, *, review=False):
+def save_plan(api, request, *, review=False, adjust=False):
     lower, upper = window(request["first"], request["last"])
     groups, commitments = request.get("goals", []), request.get("commitments", [])
     if len(groups) > 60 or len(commitments) + sum(len(group["tasks"]) for group in groups) > 100:
@@ -114,6 +114,7 @@ def save_plan(api, request, *, review=False):
     original = deepcopy({section: dump[section] for section in SECTIONS})
     events = dump["calendar_events"]
     reviewed = apply_day_review(dump, request, lower, upper) if review else {}
+    adjustments = adjust_calendar(dump, request, lower, upper) if adjust else {}
     for row in commitments:
         slot(events, row, lower, upper)
 
@@ -167,13 +168,46 @@ def save_plan(api, request, *, review=False):
             event_id = slot(events, row, lower, upper, links) if timed else None
             assignments.append({"week_id": week["id"], "task_id": task["id"], "event_id": event_id})
 
-    if review:
-        changed_ids = {move["id"] for move in request.get("carry", [])}
+    if review or adjust:
+        changed_ids = {move["id"] for move in request.get("carry" if review else "moves", [])}
         changed_ids.update(item["event_id"] for item in assignments if item["event_id"])
         validate_buffers(events, changed_ids)
     saved = save_changes(api, dump, original)
     return {"status": "saved-and-read-back" if saved else "already-present",
-            "assignments": assignments, **reviewed}
+            "assignments": assignments, **reviewed, **adjustments}
+
+
+def adjust_calendar(dump, request, lower, upper):
+    events = dump["calendar_events"]
+    now = datetime.now(MSK)
+    moves = request.get("moves", [])
+    clear_completed = request.get("clear_completed", [])
+    edits = [*moves, *clear_completed]
+    if len(edits) > 100 or len(edits) != len({row["id"] for row in edits}):
+        raise ValueError("Укажи до ста различных записей для правки.")
+    for row in edits:
+        event = find(events, row["id"], "будущий календарный слот")
+        times = interval(event)
+        if (not times or not lower <= times[0] < upper or times[0] <= now
+                or event.get("allDay") or event.get("kind") not in {"task", "event"}
+                or (event["start"], event["end"]) != (row["old_start"], row["old_end"])):
+            raise ValueError("Запись изменилась или её время уже наступило.")
+    for row in clear_completed:
+        event = find(events, row["id"], "выполненная дневная задача")
+        tasks = [task for sphere in dump["spheres"] for month in (sphere.get("months") or {}).values()
+                 for goal in month.get("goals", []) for week in goal.get("weeks", [])
+                 for task in week.get("days", [])]
+        if event.get("kind") != "task" or not event.get("dayTaskId"):
+            raise ValueError("Для снятия блока у записи должна быть дневная задача в «Целях».")
+        find(tasks, event["dayTaskId"], "выполненная дневная задача")["done"] = True
+        events.remove(event)
+    for row in moves:
+        event = find(events, row["id"], "переносимый календарный слот")
+        start, end = timestamp(row["start"]), timestamp(row["end"])
+        if not lower <= start < end <= upper or start <= now or event.get("status") == "done":
+            raise ValueError("Выбери будущее время внутри указанного периода.")
+        event.update(start=start.isoformat(), end=end.isoformat(), updatedAt=now.isoformat())
+    return {"moved": len(moves), "cleared_completed": len(clear_completed)}
 
 
 def apply_day_review(dump, request, lower, upper):
