@@ -402,6 +402,34 @@ async function bumpSyncMeta(service) {
  * Получить полный дамп данных для синхронизации (spheres, habits, dreams, milestones, settings)
  * C-148: always includes syncRevision / syncUpdatedAt (server-owned).
  */
+// Revision-only long poll shared by the web client and director writes.
+const revisionListeners = new Set();
+app.get('/api/sync/revision', authMiddleware, async (req, res) => {
+  const after = Number(req.query.after);
+  if (!Number.isSafeInteger(after) || after < 0) return res.sendStatus(400);
+  res.set('Cache-Control', 'no-store');
+  let timer;
+  const finish = revision => {
+    if (!revisionListeners.delete(finish)) return;
+    clearTimeout(timer);
+    if (!res.destroyed) res.json({ syncRevision: revision });
+  };
+  revisionListeners.add(finish);
+  res.on('close', () => {
+    revisionListeners.delete(finish);
+    clearTimeout(timer);
+  });
+  try {
+    const { syncRevision } = await readSyncMeta(syncService);
+    if (!revisionListeners.has(finish)) return;
+    if (syncRevision !== after) return finish(syncRevision);
+    timer = setTimeout(() => finish(syncRevision), 25000);
+  } catch {
+    revisionListeners.delete(finish);
+    if (!res.destroyed) res.sendStatus(503);
+  }
+});
+
 app.get('/api/sync', authMiddleware, async (req, res) => {
   try {
     const dump = syncService.getFullDumpAsync
@@ -615,6 +643,7 @@ app.put('/api/sync', authMiddleware, async (req, res) => {
       syncService.saveFullDump(dump);
     }
     const newMeta = await bumpSyncMeta(syncService);
+    for (const notify of revisionListeners) notify(newMeta.syncRevision);
     res.json({
       success: true,
       message: 'Данные сохранены',

@@ -103,7 +103,7 @@ export function BackupSettingsModal({ open, onClose }: Props) {
               )}
             </>
           )}
-          <button type="button" className="bak-modal__btn" onClick={() => void downloadCalendarCopies().catch(e => setError(e.message))}>Скачать календари до сверки</button>
+          <button type="button" className="bak-modal__btn" onClick={() => void downloadCalendarCopies().catch(e => setError(e.message))}>Скачать прежние правки устройства</button>
           {error && <p className="bak-modal__err">{error}</p>}
           {ok && <p className="bak-modal__ok">{ok}</p>}
         </section>

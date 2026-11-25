@@ -447,10 +447,6 @@ export function SphereBoard({ open, onClose, initial = DEMO_SPHERE, onSphereChan
 
         <footer className="sphere-window__foot">
           <span>LAST_SYNC: {new Date().toLocaleTimeString('en-GB', { hour12: false })}</span>
-          {localStorage.getItem('sputnik.syncReviewRequired') && <button type="button" className="hud-btn" onClick={() => {
-            onClose()
-            window.dispatchEvent(new Event('sputnik-review-goals'))
-          }}>Сверить цели</button>}
           <button
             type="button"
             className="hud-btn"

@@ -26,7 +26,7 @@ async function run() {
           const body = req.postDataJSON()
           puts.push(body)
           if (body.baseRevision !== dump.syncRevision) return route.fulfill({ status: 409, json: { code: 'SYNC_STALE' } })
-          dump.calendar_events = body.calendar_events
+          for (const k of ['calendar_events','habits','spheres']) if (k in body) dump[k] = body[k]
           dump.syncRevision++
         }
         return route.fulfill({ json: { ...dump, success: true, sectionVersions: sectionVersions(dump) } })
@@ -83,10 +83,12 @@ async function run() {
     dump.syncRevision++
     offline = false
     await secondPhone.evaluate(() => window.dispatchEvent(new Event('online')))
-    await secondPhone.getByText('Календарь изменён на двух устройствах.', { exact: false }).waitFor()
+    await secondPhone.waitForFunction(() => !localStorage.getItem('sputnik.syncDirty'))
+    assert(!dump.calendar_events.some(e => e.id === added.id))
+    assert(dump.calendar_events.some(e => e.id === 'already-restored'))
     assert.equal(puts.length, 2)
     await secondPhone.context().close()
-    // Both editors changed the same calendar while disconnected. Preserve both copies.
+    // Independent fields on the same event survive, and server deletions stay deleted.
     offline = true
     await phone.locator('.cal-event').first().dispatchEvent('click')
     await phone.locator('.cal-event').first().getByRole('button', { name: 'Не успел закончить' }).press('Enter')
@@ -94,9 +96,10 @@ async function run() {
     dump.syncRevision++
     offline = false
     await phone.evaluate(() => window.dispatchEvent(new Event('online')))
-    await phone.getByText('Календарь изменён на двух устройствах.', { exact: false }).waitFor()
-    assert.equal(puts.length, 2)
-    assert.equal(await phone.evaluate(() => localStorage.getItem('sputnik.syncDirty')), '1')
+    await phone.waitForFunction(() => !localStorage.getItem('sputnik.syncDirty'))
+    assert.equal(dump.calendar_events.length,1)
+    assert.equal(dump.calendar_events[0].title,'Правка с компьютера')
+    assert.equal(dump.calendar_events[0].status,'incomplete')
     // Upgrade the exact pre-calendar-marker layout: only syncDirty and an old global revision.
     const late = new Date(start); late.setHours(22,15,0,0)
     const pending = { ...event, id:'local-evening', title:'Вечерняя проверка', start:late.toISOString(), end:new Date(+late + 900000).toISOString() }
@@ -111,24 +114,22 @@ async function run() {
       localStorage.setItem('sputnik.habits',JSON.stringify([{id:'unsent-habit'}]))
     },{event,pending,restored})
     await phone.reload()
-    const openReview = phone.getByRole('button',{name:'Сверить изменения'})
-    await openReview.click()
-    const panel = phone.getByRole('dialog',{name:'Сверка календаря'})
-    await panel.getByRole('button',{name:'Выбрать все за сегодня только с устройства'}).click()
-    assert(await panel.getByRole('checkbox',{name:/Вечерняя проверка/}).isChecked())
-    assert.equal(await panel.getByRole('checkbox',{name:/Ранее восстановлено/}).count(),0)
-    await panel.getByRole('button',{name:'Применить выбор и сверить с VPS'}).click()
-    await panel.waitFor({state:'hidden'})
-    assert.deepEqual(dump.calendar_events.map(e => e.id),[event.id,restored.id,pending.id])
-    assert.deepEqual(Object.keys(puts.at(-1)).sort(), ['baseRevision','baseSectionVersions','calendar_events'])
-    assert.equal(await phone.evaluate(() => JSON.parse(localStorage.getItem('sputnik.habits'))[0].id),'unsent-habit')
-    await desktop.evaluate(() => window.dispatchEvent(new Event('focus')))
-    await desktop.locator('.cal-event',{hasText:pending.title}).waitFor()
-    await phone.locator('.cal-event',{hasText:pending.title}).dispatchEvent('click')
-    await phone.locator('.cal-event',{hasText:pending.title}).getByRole('button',{name:'Завершено'}).press('Enter')
-    await phone.waitForFunction(() => JSON.parse(localStorage.getItem('sputnik.calendarWithPendingSections')).some(e=>e.id==='local-evening'&&e.status==='done'))
-    assert.equal(dump.calendar_events.find(e=>e.id===pending.id).status,'done')
-    console.log('PASS pre-upgrade 409 recovery, duplicate suppression, unchanged other sections, continued editing, 22:15 desktop display')
+    await phone.waitForFunction(() => !localStorage.getItem('sputnik.syncDirty'))
+    assert.equal(await phone.getByRole('button',{name:/Сверить/}).count(),0)
+    assert.deepEqual(dump.calendar_events.map(e=>e.id),[event.id,restored.id])
+    const copies = await phone.evaluate(() => new Promise(resolve => {
+      const open = indexedDB.open('sputnik-calendar-recovery')
+      open.onsuccess = () => {
+        const req = open.result.transaction('copies').objectStore('copies').getAll()
+        req.onsuccess = () => resolve(req.result)
+      }
+    }))
+    assert(copies.some(c=>JSON.parse(c.snapshot['sputnik.calendarEvents']).some(e=>e.id===pending.id)))
+    await phone.locator('.cal-event',{hasText:restored.title}).dispatchEvent('click')
+    await phone.locator('.cal-event',{hasText:restored.title}).getByRole('button',{name:'Завершено'}).press('Enter')
+    await phone.waitForFunction(()=>!localStorage.getItem('sputnik.syncDirty'))
+    assert.equal(dump.calendar_events.find(e=>e.id===restored.id).status,'done')
+    console.log('PASS automatic legacy recovery, archive of undatable edits and continued saves')
     console.log('PASS initial load, offline restart, unrelated remote change, live desktop refresh, conflicting edits')
   } finally {
     await browser.close()

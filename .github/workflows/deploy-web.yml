@@ -81,7 +81,7 @@ jobs:
           release="$(date -u +%Y%m%d%H%M%S)-${GITHUB_SHA:0:8}"
           tar -czf "$tmp_dir/sputnik-$release.tar.gz" -C apps/sputnik-life-os/dist .
           api_path='Sputnik шаблон html/backend/server.js'
-          git diff --no-ext-diff 2b35a57f87a6735ce4cae8e822ad984c1dffb6ca HEAD -- "$api_path" > "$tmp_dir/api.diff"
+          git diff --no-ext-diff 758030ec55f74accc7df3c85ba9eb70cd2ebb264 HEAD -- "$api_path" > "$tmp_dir/api.diff"
           if [ -s "$tmp_dir/api.diff" ]; then
             scp -P 22 "${opts[@]}" "Sputnik шаблон html/backend/objective-titles-v1.mjs" "$target:/tmp/objective-titles-$release.mjs"
             scp -P 22 "${opts[@]}" "$tmp_dir/api.diff" "$target:/tmp/sputnik-api-$release.diff"

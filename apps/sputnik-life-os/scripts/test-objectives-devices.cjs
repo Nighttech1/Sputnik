@@ -74,13 +74,12 @@ async function run() {
     await phone.page.evaluate(()=>{
       const s=JSON.parse(localStorage.getItem('sputnik.spheres'))
       Object.values(s[0].months)[0].goals[0].weeks[0].days.push({id:'legacy',text:'Старая локальная задача',done:false})
-      localStorage.setItem('sputnik.spheres',JSON.stringify(s)); localStorage.setItem('sputnik.syncDirty','1')
+      localStorage.setItem('sputnik.syncReviewRequired','1'); localStorage.setItem('sputnik.spheres',JSON.stringify(s)); localStorage.setItem('sputnik.syncDirty','1')
       localStorage.setItem('sputnik.syncMeta',JSON.stringify({syncRevision:1,source:'sync'}))
     })
     await phone.page.reload()
-    await phone.page.getByRole('button',{name:'Сверить изменения'}).click()
-    await phone.page.getByRole('checkbox',{name:/Старая локальная задача/}).check()
-    await phone.page.getByRole('button',{name:'Применить выбор для целей'}).click()
+    await phone.page.waitForFunction(() => !localStorage.getItem('sputnik.syncDirty'))
+    assert.equal(await phone.page.getByRole('button',{name:/Сверить/}).count(),0)
     await waitValue(pc.page,3,'Старая локальная задача')
     assert.equal(getDays(await read()).length,4)
     await phone.page.getByRole('button', {name:/Тестовая сфера/}).click()
@@ -113,9 +112,11 @@ async function run() {
     // task. Keeping a stale stamp in the payload must not date the new title.
     const oldStamp = getDays(current)[0].titleEdit
     getDays(current)[0].text = 'Название из API'
+    const notified = fetch(api+'/revision?after='+current.syncRevision, {signal:AbortSignal.timeout(5000)}).then(r=>r.json())
     const apiEdit = await fetch(api,{method:'PUT',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({spheres:current.spheres,baseRevision:current.syncRevision})})
     assert.equal(apiEdit.status,200)
+    assert.equal((await notified).syncRevision,(await read()).syncRevision)
     await waitValue(phone.page,0,'Название из API')
     await waitValue(pc.page,0,'Название из API')
     assert((getDays(await read())[0].titleEdit.at) > oldStamp.at)

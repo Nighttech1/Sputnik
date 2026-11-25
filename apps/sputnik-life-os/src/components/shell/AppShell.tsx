@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
 import { KEYS, loadJson } from '../../lib/store'
-import { SyncReviewPanel } from './SyncReviewPanel'
-import { reviewRequired, syncOnResume, pullFromServer, pushLocalToServer } from '../../lib/sync'
+import { syncOnResume, watchServerRevision } from '../../lib/sync'
 import { warmMany } from '../../lib/image-cache'
 import type { Sphere } from '../../lib/types'
 import { WeeksCountdownToggle } from '../common/WeeksCountdownToggle'
@@ -25,23 +24,6 @@ export function AppShell() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [syncMsg, setSyncMsg] = useState('')
-  const [needsReview, setNeedsReview] = useState(reviewRequired)
-  const [reviewOpen, setReviewOpen] = useState(false)
-  const [startWithGoals,setStartWithGoals] = useState(false)
-  useEffect(() => {
-    const open=() => { setStartWithGoals(true); setReviewOpen(true) }
-    window.addEventListener('sputnik-review-goals',open)
-    return () => window.removeEventListener('sputnik-review-goals',open)
-  }, [])
-  useEffect(() => {
-    const refresh = () => setNeedsReview(reviewRequired())
-    window.addEventListener('sputnik-review', refresh)
-    window.addEventListener('storage', refresh)
-    return () => {
-      window.removeEventListener('sputnik-review', refresh)
-      window.removeEventListener('storage', refresh)
-    }
-  }, [])
   const meta = loadJson<{ lastSync?: string }>(KEYS.syncMeta, {})
   const [sync, setSync] = useState(meta.lastSync ?? 'ещё не было')
 
@@ -82,12 +64,14 @@ export function AppShell() {
       }
     }
     void refresh()
+    const stopWatching = watchServerRevision(refresh)
     const timer = window.setInterval(refresh, 2000)
     window.addEventListener('online', refresh)
     window.addEventListener('focus', refresh)
     document.addEventListener('visibilitychange', refresh)
     return () => {
       mounted = false
+      stopWatching()
       window.clearInterval(timer)
       window.removeEventListener('online', refresh)
       window.removeEventListener('focus', refresh)
@@ -127,30 +111,6 @@ export function AppShell() {
       window.removeEventListener('resize', onResize)
     }
   }, [menuOpen])
-
-  const pull = async () => {
-    setSyncMsg('Скачиваю с сервера…')
-    try {
-      await pullFromServer()
-      const t = new Date().toLocaleTimeString('en-GB', { hour12: false })
-      setSync(t)
-      setSyncMsg(`С сервера загружено ${t}`)
-      window.location.reload()
-    } catch (e) {
-      setSyncMsg(`Не скачалось — ${(e as Error).message}`)
-    }
-  }
-
-  const push = async () => {
-    setSyncMsg('Отправляю на сервер…')
-    try {
-      const t = await pushLocalToServer()
-      setSync(t)
-      setSyncMsg(`Отправлено на сервер ${t}`)
-    } catch (e) {
-      setSyncMsg(`Не отправилось — ${(e as Error).message}`)
-    }
-  }
 
   return (
     <div className={`shell${menuOpen ? ' shell--menu-open' : ''}`}>
@@ -216,17 +176,9 @@ export function AppShell() {
           >
             ⚙
           </button>
-          <button type="button" className="shell__icon-btn" title="Скачать данные с сервера" onClick={pull}>
-            ☁
-          </button>
-          <button type="button" className="shell__icon-btn" title="Отправить данные на сервер" onClick={push}>
-            ⬆
-          </button>
         </div>
       </header>
 
-      {needsReview && <div className="shell__toast">Есть локальные изменения, требующие сверки. <button type="button" onClick={() => {setStartWithGoals(window.location.pathname === '/'); setReviewOpen(true)}}>Сверить изменения</button></div>}
-      {reviewOpen && <SyncReviewPanel startWithGoals={startWithGoals} onClose={(message) => { setReviewOpen(false); if (message) setSyncMsg(message) }} />}
       {syncMsg && <div className="shell__toast">{syncMsg}</div>}
       <BackupSettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
 
@@ -236,7 +188,7 @@ export function AppShell() {
 
       <footer className="shell__foot">
         <span className="shell__mono">LAST_SYNC: {sync}</span>
-        <span className="shell__mono shell__ok">{needsReview ? 'ОЖИДАЕТ СВЕРКИ' : 'SPUTNIK'}</span>
+        <span className="shell__mono shell__ok">SPUTNIK</span>
       </footer>
 
       <WeeksCountdownToggle />
