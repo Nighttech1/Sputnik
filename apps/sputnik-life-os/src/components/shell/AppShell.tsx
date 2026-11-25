@@ -64,6 +64,10 @@ export function AppShell() {
       }
     }
     void refresh()
+    const storageChanged = (event: StorageEvent) => {
+      if (event.key === KEYS.syncMeta) window.dispatchEvent(new Event('sputnik-remote-applied'))
+    }
+    window.addEventListener('storage', storageChanged)
     const stopWatching = watchServerRevision(refresh)
     const timer = window.setInterval(refresh, 2000)
     window.addEventListener('online', refresh)
@@ -72,6 +76,7 @@ export function AppShell() {
     return () => {
       mounted = false
       stopWatching()
+      window.removeEventListener('storage', storageChanged)
       window.clearInterval(timer)
       window.removeEventListener('online', refresh)
       window.removeEventListener('focus', refresh)

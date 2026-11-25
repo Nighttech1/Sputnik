@@ -97,3 +97,5 @@ jobs:
           test -n "$asset"
           curl -fsS --max-time 20 "https://sputnik.nighttech.ru$asset" -o "$tmp_dir/live.js"
           cmp "apps/sputnik-life-os/dist$asset" "$tmp_dir/live.js"
+          curl -fsS --max-time 10 "https://sputnik.nighttech.ru/api/sync/revision?after=0" -o "$tmp_dir/revision.json"
+          node -e 'const r = require(process.argv[1]); if (!Number.isSafeInteger(r.syncRevision) || r.syncRevision < 1) process.exit(1)' "$tmp_dir/revision.json"

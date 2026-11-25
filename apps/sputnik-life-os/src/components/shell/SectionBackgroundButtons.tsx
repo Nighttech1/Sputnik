@@ -50,9 +50,11 @@ export function SectionBackgroundButtons() {
     const onStorage = () => setMap(loadJson('sputnik.sectionBg', {}))
     window.addEventListener('storage', onStorage)
     window.addEventListener('sputnik-section-bg', onStorage)
+    window.addEventListener('sputnik-remote-applied', onStorage)
     return () => {
       window.removeEventListener('storage', onStorage)
       window.removeEventListener('sputnik-section-bg', onStorage)
+      window.removeEventListener('sputnik-remote-applied', onStorage)
     }
   }, [])
 

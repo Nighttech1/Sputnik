@@ -25,6 +25,17 @@ export function saveJson(key: string, value: unknown) {
   onLocalSave?.(key, previous)
 }
 
+// Browser planning fields share the versioned settings section with director notes.
+export function loadPlanningSetting<T>(key: string, fallback: T): T {
+  const settings = loadJson<{ planning?: Record<string,T> }>('sputnik.settings', {})
+  return settings.planning?.[key] ?? loadJson(key, fallback)
+}
+
+export function savePlanningSetting<T>(key: string, value: T) {
+  const settings = loadJson<{ planning?: Record<string,unknown> }>('sputnik.settings', {})
+  saveJson('sputnik.settings', { ...settings, planning: { ...settings.planning, [key]: value } })
+}
+
 export type UserProfile = {
   birthDate: string
   targetAge?: number

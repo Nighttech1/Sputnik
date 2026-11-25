@@ -3,24 +3,15 @@ import {
   DEFAULT_BIRTH_DATE,
   DEFAULT_TARGET_AGE,
   KEYS,
-  loadJson,
-  saveJson,
+  loadPlanningSetting,
+  savePlanningSetting,
   type UserProfile,
 } from './store'
 
 function readProfile(): UserProfile {
-  try {
-    const raw = localStorage.getItem(KEYS.profile)
-    if (raw) {
-      const parsed = JSON.parse(raw) as UserProfile
-      if (parsed.birthDate) return parsed
-    }
-  } catch {
-    /* seed below */
-  }
-  const seeded: UserProfile = { birthDate: DEFAULT_BIRTH_DATE, targetAge: DEFAULT_TARGET_AGE }
-  saveJson(KEYS.profile, seeded)
-  return seeded
+  return loadPlanningSetting<UserProfile>(KEYS.profile, {
+    birthDate: DEFAULT_BIRTH_DATE, targetAge: DEFAULT_TARGET_AGE,
+  })
 }
 
 let profile: UserProfile = readProfile()
@@ -40,25 +31,25 @@ function emit() {
 }
 
 if (typeof window !== 'undefined') {
-  window.addEventListener('storage', (e) => {
-    if (e.key !== KEYS.profile) return
-    profile = loadJson<UserProfile>(KEYS.profile, {
-      birthDate: DEFAULT_BIRTH_DATE,
-      targetAge: DEFAULT_TARGET_AGE,
-    })
+  const refresh = () => {
+    profile = readProfile()
     emit()
+  }
+  window.addEventListener('sputnik-remote-applied', refresh)
+  window.addEventListener('storage', (e) => {
+    if (e.key === KEYS.profile || e.key === 'sputnik.settings') refresh()
   })
 }
 
 export function setBirthDate(birthDate: string) {
   profile = { ...profile, birthDate }
-  saveJson(KEYS.profile, profile)
+  savePlanningSetting(KEYS.profile, profile)
   emit()
 }
 
 export function setTargetAge(targetAge: number) {
   profile = { ...profile, targetAge }
-  saveJson(KEYS.profile, profile)
+  savePlanningSetting(KEYS.profile, profile)
   emit()
 }
 

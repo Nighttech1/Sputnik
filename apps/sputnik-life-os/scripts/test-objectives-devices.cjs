@@ -20,6 +20,7 @@ async function run() {
   const browser=await chromium.launch()
   try {
     const writes=[]
+    let stopping=false
     async function device(mobile) {
       const ctx=await browser.newContext({viewport:mobile?{width:390,height:844}:{width:1300,height:900}})
       const state={offline:false}
@@ -31,6 +32,16 @@ async function run() {
       await ctx.route('**/*',async route=>{
         const u=new URL(route.request().url())
         if(u.origin!==web)return route.abort()
+        if (u.pathname === '/api/sync/revision') {
+          if (state.offline) return route.abort()
+          try {
+            const response = await route.fetch({url:api+'/revision'+u.search,timeout:35000})
+            return await route.fulfill({response})
+          } catch (error) {
+            if (!stopping && !ctx.pages().every(p=>p.isClosed())) await route.abort().catch(()=>{})
+            return
+          }
+        }
         if(u.pathname!=='/api/sync')return route.continue()
         if(state.offline)return route.abort()
         if(route.request().method()==='PUT')writes.push(route.request().postDataJSON())
@@ -120,6 +131,19 @@ async function run() {
     await waitValue(phone.page,0,'Название из API')
     await waitValue(pc.page,0,'Название из API')
     assert((getDays(await read())[0].titleEdit.at) > oldStamp.at)
+    // Both editors keep the sphere open while the director adds an unscheduled task.
+    const plan=await read()
+    getDays(plan).push({id:'director',text:'Задача директора',done:false})
+    const added=await fetch(api,{method:'PUT',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({spheres:plan.spheres,baseRevision:plan.syncRevision,baseSectionVersions:{spheres:plan.sectionVersions.spheres}})})
+    assert.equal(added.status,200)
+    await Promise.all([waitValue(pc.page,4,'Задача директора'),waitValue(phone.page,4,'Задача директора')])
+    assert.deepEqual((await read()).calendar_events,[])
+    await phone.page.locator('.stats-panel__edit').click()
+    await phone.page.locator('.tactical-log__editor').fill('Запись с телефона')
+    await pc.page.locator('.tactical-log').getByText('Запись с телефона').waitFor()
+    assert.equal((await read()).settings.planning['sputnik.tactical.work'],'Запись с телефона')
+    stopping=true
     console.log('PASS newest rename on both devices, reversed offline delivery, offline restart, API rename, single stored title')
   } finally { await browser.close() }
 }

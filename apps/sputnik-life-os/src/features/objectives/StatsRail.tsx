@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { loadJson, saveJson } from '../../lib/store'
+import { loadPlanningSetting, savePlanningSetting } from '../../lib/store'
 import type { Sphere } from '../../lib/types'
 import { rolledProgress } from '../../lib/types'
 import './StatsRail.css'
@@ -30,12 +30,15 @@ function buildVelocity(sphere: Sphere, year: number): number[] {
 
 export function StatsRail({ sphere, year, month, annualPct }: Props) {
   const storageKey = `sputnik.tactical.${sphere.id}`
-  const [logText, setLogText] = useState(() => loadJson(storageKey, ''))
+  const [logText, setLogText] = useState(() => loadPlanningSetting(storageKey, ''))
   const [editing, setEditing] = useState(false)
 
   useEffect(() => {
-    setLogText(loadJson(storageKey, ''))
+    const refresh = () => setLogText(loadPlanningSetting(storageKey, ''))
+    refresh()
     setEditing(false)
+    window.addEventListener('sputnik-remote-applied', refresh)
+    return () => window.removeEventListener('sputnik-remote-applied', refresh)
   }, [storageKey])
 
   const monthPct = useMemo(() => sphereMonthPct(sphere, year, month), [sphere, year, month])
@@ -90,7 +93,7 @@ export function StatsRail({ sphere, year, month, annualPct }: Props) {
             value={logText}
             onChange={(e) => {
               setLogText(e.target.value)
-              saveJson(storageKey, e.target.value)
+              savePlanningSetting(storageKey, e.target.value)
             }}
             placeholder="Строка = запись тактикала сферы…"
           />

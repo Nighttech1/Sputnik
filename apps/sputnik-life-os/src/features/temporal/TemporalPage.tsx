@@ -11,6 +11,8 @@ import {
   KEYS,
   loadJson,
   saveJson,
+  loadPlanningSetting,
+  savePlanningSetting,
   type CalendarChecklistItem,
   type CalendarEvent,
   type CalendarEventStatus,
@@ -236,7 +238,7 @@ export function TemporalPage() {
   const [spheres, setSpheres] = useState<Sphere[]>(() => loadJson(KEYS.spheres, []))
   const [habits, setHabits] = useState<Habit[]>(() => normalizeHabits(loadJson(KEYS.habits, [])))
   const [sphereColors, setSphereColors] = useState<Record<string, string>>(() =>
-    loadJson(KEYS.sphereColors, {}),
+    loadPlanningSetting(KEYS.sphereColors, {}),
   )
   const [hover, setHover] = useState<HoverState | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -255,7 +257,7 @@ export function TemporalPage() {
       setSpheres(loadJson(KEYS.spheres, []))
       setHabits(normalizeHabits(loadJson(KEYS.habits, [])))
       setEvents(loadJson(KEYS.calendarEvents, []))
-      setSphereColors(loadJson(KEYS.sphereColors, {}))
+      setSphereColors(loadPlanningSetting(KEYS.sphereColors, {}))
     }
     window.addEventListener('sputnik-remote-applied', refresh)
     window.addEventListener('storage', refresh)
@@ -290,7 +292,7 @@ export function TemporalPage() {
 
   const persistSphereColors = useCallback((next: Record<string, string>) => {
     setSphereColors(next)
-    saveJson(KEYS.sphereColors, next)
+    savePlanningSetting(KEYS.sphereColors, next)
   }, [])
 
   const updateEvent = useCallback(
