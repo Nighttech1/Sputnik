@@ -67,6 +67,8 @@ def execute(api, command, fields, request_id):
         return snapshot(api._request("GET", "/api/sync"), lower, upper)
     if command == "apply-week-plan" and len(fields) == 1:
         return save_plan(api, json.loads(fields[0]))
+    if command == "review-day" and len(fields) == 1:
+        return save_plan(api, json.loads(fields[0]), review=True)
     if command == "task-title-audit" and len(fields) == 1:
         return title_audit(api._request("GET", "/api/sync"), date.fromisoformat(fields[0]))
     if command == "rename-task-titles" and len(fields) == 1:
@@ -144,7 +146,7 @@ def process(state, encoded):
         db.commit()
         try:
             fields = req.get("fields", [])
-            limit = 24_000 if req.get("command") in {"apply-week-plan", "rename-task-titles", "reschedule-tasks"} else 500
+            limit = 24_000 if req.get("command") in {"apply-week-plan", "rename-task-titles", "reschedule-tasks", "review-day"} else 500
             if not isinstance(fields, list) or not all(isinstance(s, str) and len(s) <= limit for s in fields):
                 raise ValueError("Неверные параметры.")
             result = execute(client(), req["command"], fields, rid)

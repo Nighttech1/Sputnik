@@ -103,7 +103,7 @@ def slot(events, row, lower, upper, links=None):
     return event["id"]
 
 
-def save_plan(api, request):
+def save_plan(api, request, *, review=False):
     lower, upper = window(request["first"], request["last"])
     groups, commitments = request.get("goals", []), request.get("commitments", [])
     if len(groups) > 60 or len(commitments) + sum(len(group["tasks"]) for group in groups) > 100:
@@ -113,6 +113,7 @@ def save_plan(api, request):
         raise ValueError("План изменился. Получи свежий снимок недели перед записью.")
     original = deepcopy({section: dump[section] for section in SECTIONS})
     events = dump["calendar_events"]
+    reviewed = apply_day_review(dump, request, lower, upper) if review else {}
     for row in commitments:
         slot(events, row, lower, upper)
 
@@ -166,8 +167,58 @@ def save_plan(api, request):
             event_id = slot(events, row, lower, upper, links) if timed else None
             assignments.append({"week_id": week["id"], "task_id": task["id"], "event_id": event_id})
 
+    if review:
+        changed_ids = {move["id"] for move in request.get("carry", [])}
+        changed_ids.update(item["event_id"] for item in assignments if item["event_id"])
+        validate_buffers(events, changed_ids)
     saved = save_changes(api, dump, original)
-    return {"status": "saved-and-read-back" if saved else "already-present", "assignments": assignments}
+    return {"status": "saved-and-read-back" if saved else "already-present",
+            "assignments": assignments, **reviewed}
+
+
+def apply_day_review(dump, request, lower, upper):
+    cutoff = lower + timedelta(days=1)
+    if upper != cutoff + timedelta(days=1):
+        raise ValueError("Для разбора нужны два соседних дня.")
+    done = request.get("done", [])
+    incomplete = request.get("incomplete", [])
+    carry = request.get("carry", [])
+    ids = [*done, *incomplete, *(move["id"] for move in carry)]
+    if len(ids) > 100 or len(ids) != len(set(ids)):
+        raise ValueError("Укажи до ста различных записей.")
+    events = dump["calendar_events"]
+    now = datetime.now(MSK)
+    completed_tasks = set()
+    for event_ids, status in ((done, "done"), (incomplete, "incomplete")):
+        for event_id in event_ids:
+            event = find(events, event_id, "запись прошлого дня")
+            times = interval(event)
+            if not times or not lower <= times[0] < cutoff or times[1] > now:
+                raise ValueError("Статус можно подтвердить для прошедшей записи первого дня.")
+            if status == "incomplete" and event.get("status") == "done":
+                raise ValueError("Запись уже отмечена выполненной. Перечитай расписание.")
+            if event.get("status") != status:
+                event.update(status=status, updatedAt=now.isoformat())
+            if status == "done" and event.get("dayTaskId"):
+                completed_tasks.add(event["dayTaskId"])
+    for sphere in dump["spheres"]:
+        for month in (sphere.get("months") or {}).values():
+            for goal in month.get("goals", []):
+                for week in goal.get("weeks", []):
+                    for task in week.get("days", []):
+                        if task.get("id") in completed_tasks:
+                            task["done"] = True
+    for move in carry:
+        event = find(events, move["id"], "переносимая запись")
+        times = interval(event)
+        if (not times or not lower <= times[0] < cutoff or event.get("allDay")
+                or event.get("kind") not in {"task", "event"} or event.get("status") == "done"):
+            raise ValueError("Перенос возможен для невыполненной записи первого дня.")
+        start, end = timestamp(move["start"]), timestamp(move["end"])
+        if not (cutoff <= start < end <= upper and start > now and end - start == times[1] - times[0]):
+            raise ValueError("Выбери свободное будущее время второго дня той же длительности.")
+        event.update(start=start.isoformat(), end=end.isoformat(), updatedAt=now.isoformat())
+    return {"confirmed": len(done), "incomplete": len(incomplete), "carried": len(carry)}
 
 
 def save_changes(api, dump, original):
@@ -286,6 +337,12 @@ def reschedule_tasks(api, request):
             event[field] = value.isoformat()
         event["updatedAt"] = now.isoformat()
         changed.add(event["id"])
+    validate_buffers(events, changed)
+    save_changes(api, dump, original)
+    return {"status": "saved-and-read-back", "updated": len(changed)}
+
+
+def validate_buffers(events, changed):
     gap = timedelta(minutes=15)
     for event in events:
         if event["id"] not in changed:
@@ -294,5 +351,3 @@ def reschedule_tasks(api, request):
         for neighbor in calendar_in_window(events, start - gap, end + gap):
             if neighbor["id"] != event["id"] and not neighbor.get("allDay"):
                 raise ValueError(f"Меньше 15 минут между «{event['title']}» и «{neighbor['title']}».")
-    save_changes(api, dump, original)
-    return {"status": "saved-and-read-back", "updated": len(changed)}
