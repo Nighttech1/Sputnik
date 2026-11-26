@@ -19,9 +19,9 @@ async function run() {
   assert.equal(rejected.status,409,'adding metadata cannot authorize erasing a collection')
   assert.equal((await read()).syncRevision,revision)
   const browser=await chromium.launch()
+  let stopping=false
   try {
     const writes=[]
-    let stopping=false
     async function device(mobile) {
       const ctx=await browser.newContext({viewport:mobile?{width:390,height:844}:{width:1300,height:900}})
       const state={offline:false}
@@ -50,7 +50,12 @@ async function run() {
         if(u.pathname!=='/api/sync')return route.continue()
         if(state.offline)return route.abort()
         if(route.request().method()==='PUT')writes.push(route.request().postDataJSON())
-        return route.fulfill({response:await route.fetch({url:api})})
+        try {
+          const response=await route.fetch({url:api,maxRetries:route.request().method()==='GET'?1:0})
+          await route.fulfill({response})
+        } catch {
+          if (!stopping) await route.abort().catch(()=>{})
+        }
       })
       const page=await ctx.newPage()
       await page.goto(web)
@@ -159,6 +164,6 @@ async function run() {
     assert.equal((await read()).settings.planning['sputnik.tactical.work'],'Запись с телефона')
     stopping=true
     console.log('PASS newest rename on both devices, reversed offline delivery, offline restart, API rename, single stored title')
-  } finally { await browser.close() }
+  } finally { stopping=true; await browser.close() }
 }
 run().catch(e=>{console.error(e);process.exitCode=1})
