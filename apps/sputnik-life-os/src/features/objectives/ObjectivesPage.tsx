@@ -97,7 +97,7 @@ export function ObjectivesPage() {
                   s.image
                     ? {
                         backgroundColor: '#010b14',
-                        backgroundImage: `linear-gradient(180deg, rgba(1,11,20,.35), rgba(1,11,20,.92)), url(${cachedUrl(s.image) || s.image})`,
+                        backgroundImage: `linear-gradient(180deg, rgba(1,11,20,.35), rgba(1,11,20,.92)), url(${JSON.stringify(cachedUrl(s.image) || s.image)})`,
                       }
                     : undefined
                 }

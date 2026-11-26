@@ -7,6 +7,8 @@ on:
       - 'Sputnik шаблон html/backend/server.js'
       - 'Sputnik шаблон html/backend/objective-titles-v1.mjs'
       - 'scripts/publish-sync-api.sh'
+      - 'scripts/publish-sputnik-web.sh'
+      - 'scripts/sputnik-sphere-covers.py'
       - 'apps/sputnik-life-os/scripts/test-*-devices.cjs'
   workflow_dispatch:
 permissions:
@@ -89,6 +91,7 @@ jobs:
             ssh -T -p 22 "${opts[@]}" "$target" "if [ \$(id -u) = 0 ]; then bash /tmp/publish-api-$release.sh $release; else sudo -n bash /tmp/publish-api-$release.sh $release; fi"
           fi
           scp -P 22 "${opts[@]}" "$tmp_dir/sputnik-$release.tar.gz" "$target:/tmp/"
+          scp -P 22 "${opts[@]}" scripts/sputnik-sphere-covers.py "$target:/tmp/sputnik-sphere-covers-$release.py"
           scp -P 22 "${opts[@]}" scripts/publish-sputnik-web.sh "$target:/tmp/publish-sputnik-$release.sh"
           ssh -T -p 22 "${opts[@]}" "$target" "if [ \$(id -u) = 0 ]; then bash /tmp/publish-sputnik-$release.sh $release; else sudo -n bash /tmp/publish-sputnik-$release.sh $release; fi"
           curl -fsS --max-time 15 -H 'Cache-Control: no-cache' "https://sputnik.nighttech.ru/?release=$release" -o "$tmp_dir/live.html"
@@ -99,3 +102,6 @@ jobs:
           cmp "apps/sputnik-life-os/dist$asset" "$tmp_dir/live.js"
           curl -fsS --max-time 10 "https://sputnik.nighttech.ru/api/sync/revision?after=0" -o "$tmp_dir/revision.json"
           node -e 'const r = require(process.argv[1]); if (!Number.isSafeInteger(r.syncRevision) || r.syncRevision < 1) process.exit(1)' "$tmp_dir/revision.json"
+      - name: Decode production sphere covers in Chromium
+        working-directory: apps/sputnik-life-os
+        run: node scripts/check-published-sphere-covers.cjs

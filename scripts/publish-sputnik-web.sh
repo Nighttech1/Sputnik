@@ -15,6 +15,8 @@ s.backup(sqlite3.connect('/var/backups/sputnik/pre-web-'+sys.argv[1]+'.db'))
 PY
 tar -xf "/tmp/sputnik-$release.tar.gz" -C "$dest"
 test -s "$dest/index.html"
+cover_tool="/tmp/sputnik-sphere-covers-$release.py"
+python3 "$cover_tool" prepare "$dest"
 chmod -R a+rX "$dest"
 if [ -d "$web" ] && [ ! -L "$web" ]; then
  # Only an empty web root may be converted without an explicit migration.
@@ -23,9 +25,9 @@ fi
 previous=$(readlink "$web" || true)
 ln -s "$dest" "$web.next"
 mv -Tf "$web.next" "$web"
-if ! curl -fsS -H 'Host: sputnik.nighttech.ru' http://127.0.0.1:83/ >/dev/null; then
+if ! curl -fsS -H 'Host: sputnik.nighttech.ru' http://127.0.0.1:83/ >/dev/null || ! python3 "$cover_tool" verify "$dest"; then
  if [ -n "$previous" ]; then ln -s "$previous" "$web.rollback"; mv -Tf "$web.rollback" "$web"; fi
  exit 1
 fi
-rm -f "/tmp/sputnik-$release.tar.gz" "/tmp/publish-sputnik-$release.sh"
+rm -f "$cover_tool" "/tmp/sputnik-$release.tar.gz" "/tmp/publish-sputnik-$release.sh"
 echo "WEB_RELEASE=$release"
