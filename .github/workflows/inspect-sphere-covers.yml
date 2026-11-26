@@ -1,0 +1,36 @@
+name: Inspect sphere covers
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['Memory/tickets/C-179-sphere-covers/inspect.py']
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Check existing media and backups
+        shell: bash
+        env:
+          VPS_HOST: ${{ secrets.INFINITYS_DOOR_VPS_HOST }}
+          VPS_USER: ${{ secrets.INFINITYS_DOOR_VPS_USER }}
+          VPS_KEY: ${{ secrets.INFINITYS_DOOR_VPS_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.BM_VPS_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          tmp_dir=$(mktemp -d)
+          trap 'rm -rf -- "$tmp_dir"' EXIT
+          test -n "$VPS_KEY" && test -n "$KNOWN_HOSTS"
+          printf '%s\n' "$VPS_KEY" | tr -d '\r' > "$tmp_dir/key"
+          printf '%s\n' "$KNOWN_HOSTS" | tr -d '\r' > "$tmp_dir/known_hosts"
+          unset VPS_KEY KNOWN_HOSTS
+          opts=(-i "$tmp_dir/key" -o IdentitiesOnly=yes -o BatchMode=yes
+                -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$tmp_dir/known_hosts" -o ConnectTimeout=15)
+          target="$VPS_USER@$VPS_HOST"
+          ssh -T -p 22 "${opts[@]}" "$target" 'if [ "$(id -u)" = 0 ]; then python3 -; else sudo -n python3 -; fi' < Memory/tickets/C-179-sphere-covers/inspect.py
