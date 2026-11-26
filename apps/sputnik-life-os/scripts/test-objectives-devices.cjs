@@ -35,7 +35,7 @@ async function run() {
         if(u.origin!==web)return route.abort()
         if(decodeURIComponent(u.pathname)===cover) {
           return route.fulfill({contentType:'image/png',body:Buffer.from(
-            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a6XkAAAAASUVORK5CYII=', 'base64')})
+            'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGN0a9rCwMDAxMDAwMDAAAARjAGAMYVctgAAAABJRU5ErkJggg==', 'base64')})
         }
         if (u.pathname === '/api/sync/revision') {
           if (state.offline) return route.abort()
