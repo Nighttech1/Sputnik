@@ -42,6 +42,9 @@ for s in spheres:
     if u.hostname not in (None,'sputnik.nighttech.ru') or u.scheme not in ('','http','https'): continue
     path=Path(unquote(u.path).lstrip('/'))
     if '..' in path.parts: continue
+    original=next((r/path for r in sorted(releases,reverse=True) if (r/path).is_file()),None)
+    if original:
+        with original.open('rb') as inp: print('ORIGINAL',path.suffix,inp.read(16).hex(),original.stat().st_size)
     group=str(path.parent)
     print('FILE',group,path.suffix,'current', (web/path).is_file(),'old-releases',sum((r/path).is_file() for r in releases))
     try:
