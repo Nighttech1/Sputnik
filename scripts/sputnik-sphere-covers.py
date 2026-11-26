@@ -91,9 +91,14 @@ def verify(paths, release):
         original = (release / path).read_bytes()
         request = Request(SITE + '/' + quote(path.as_posix()), headers={'Cache-Control': 'no-cache'})
         with urlopen(request, timeout=10) as response:
-            if (response.headers.get_content_type() != image_type(original[:16]) or
-                    hashlib.sha256(response.read()).digest() != hashlib.sha256(original).digest()):
-                raise ValueError(f'Public response differs from original cover {i} of {len(paths)}')
+            served = response.read()
+            mime = response.headers.get_content_type()
+            # Old uploads can have a JPEG filename and WebP bytes. Keep their
+            # original URL and file. Browsers decode the image from its bytes.
+            if (not mime.startswith('image/') or not image_type(served[:16]) or
+                    hashlib.sha256(served).digest() != hashlib.sha256(original).digest()):
+                raise ValueError(f'Cover {i}/{len(paths)}: HTTP {response.status}, {mime}, '
+                                 f'{len(served)} served bytes, {len(original)} expected')
 
 
 if __name__ == '__main__':
