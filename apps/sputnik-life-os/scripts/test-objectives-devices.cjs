@@ -4,7 +4,8 @@ const api='http://127.0.0.1:3099/api/sync'
 const web='http://127.0.0.1:4174'
 const now = new Date(), year=String(now.getFullYear()), month=year+'-'+String(now.getMonth()+1).padStart(2,'0')
 const tasks=[{id:'a',text:'A',done:false},{id:'b',text:'B',done:false}]
-const sphere={id:'work',name:'Тестовая сфера',customSource:'preserve',yearlyGoalsArray:{[year]:[{id:'y',text:'Годовая цель',progress:0}]},
+const cover='/images/vps/cover (mobile).png'
+const sphere={image:cover,id:'work',name:'Тестовая сфера',customSource:'preserve',yearlyGoalsArray:{[year]:[{id:'y',text:'Годовая цель',progress:0}]},
   months:{[month]:{goals:[{id:'g',text:'Цель месяца',yearlyGoalId:'y',progress:0,weeks:[{id:'w',label:'Неделя',progress:0,days:tasks}]}]}}}
 const read=async()=> (await fetch(api)).json()
 const getDays=s=>s.spheres[0].months[month].goals[0].weeks[0].days
@@ -32,6 +33,10 @@ async function run() {
       await ctx.route('**/*',async route=>{
         const u=new URL(route.request().url())
         if(u.origin!==web)return route.abort()
+        if(decodeURIComponent(u.pathname)===cover) {
+          return route.fulfill({contentType:'image/png',body:Buffer.from(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a6XkAAAAASUVORK5CYII=', 'base64')})
+        }
         if (u.pathname === '/api/sync/revision') {
           if (state.offline) return route.abort()
           try {
@@ -49,7 +54,16 @@ async function run() {
       })
       const page=await ctx.newPage()
       await page.goto(web)
-      await page.getByRole('button',{name:/Тестовая сфера/}).click()
+      const card=page.getByRole('button',{name:/Тестовая сфера/})
+      assert(await card.evaluate(async (element, path) => {
+        const match=getComputedStyle(element).backgroundImage.match(/url\("([^"]+)"\)/)
+        if(!match || decodeURIComponent(new URL(match[1]).pathname)!==path) return false
+        const img=new Image()
+        img.src=match[1]
+        await img.decode()
+        return img.naturalWidth>0 && element.getBoundingClientRect().width>0
+      },cover),'sphere card must render the assigned background')
+      await card.click()
       return {page,state,day:page.locator('.day-item__text')}
     }
     const phone=await device(true), pc=await device(false)
