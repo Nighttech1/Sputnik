@@ -166,7 +166,8 @@ export function ObjectivesPage() {
         open={openId !== null}
         onClose={() => setOpenId(null)}
         onSphereChange={(s) => {
-          const next = spheres.some(x => x.id === s.id) ? spheres.map(x => x.id === s.id ? s : x) : [...spheres, s]
+          const latest = loadJson<Sphere[]>(KEYS.spheres, spheres)
+          const next = latest.some(x => x.id === s.id) ? latest.map(x => x.id === s.id ? s : x) : [...latest, s]
           setSpheres(saveObjectiveChanges(next))
         }}
         initial={

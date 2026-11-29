@@ -50,6 +50,9 @@ jobs:
         run: |
           set -euo pipefail
           test_dir=$(mktemp -d)
+          python3 -m venv "$test_dir/qa-python"
+          "$test_dir/qa-python/bin/pip" -q install httpx==0.28.1 pydantic==2.13.5
+          export SPUTNIK_TEST_PYTHON="$test_dir/qa-python/bin/python"
           backend="$PWD/Sputnik шаблон html/backend"
           (cd "$backend" && npm ci)
           PORT=3099 HOST=127.0.0.1 STORAGE_MODE=sqlite MEMORY_STORAGE_PATH="$test_dir/memory" SPUTNIK_DB_PATH="$test_dir/test.db" node "$backend/server.js" > "$test_dir/api.log" 2>&1 &

@@ -1,16 +1,15 @@
-import { useEffect, useMemo, useState } from 'react'
-import { loadPlanningSetting, savePlanningSetting } from '../../lib/store'
+import { useMemo } from 'react'
+import { TacticalJournal } from './TacticalJournal'
 import type { Sphere } from '../../lib/types'
 import { rolledProgress } from '../../lib/types'
 import './StatsRail.css'
-
-type LogRow = { t: string; who: string; msg: string }
 
 type Props = {
   sphere: Sphere
   year: number
   month: number
   annualPct: number
+  onSphereChange: (sphere: Sphere) => void
 }
 
 function sphereMonthPct(sphere: Sphere, year: number, month: number): number {
@@ -28,43 +27,10 @@ function buildVelocity(sphere: Sphere, year: number): number[] {
   })
 }
 
-export function StatsRail({ sphere, year, month, annualPct }: Props) {
-  const storageKey = `sputnik.tactical.${sphere.id}`
-  const [logText, setLogText] = useState(() => loadPlanningSetting(storageKey, ''))
-  const [editing, setEditing] = useState(false)
-
-  useEffect(() => {
-    const refresh = () => setLogText(loadPlanningSetting(storageKey, ''))
-    refresh()
-    setEditing(false)
-    window.addEventListener('sputnik-remote-applied', refresh)
-    return () => window.removeEventListener('sputnik-remote-applied', refresh)
-  }, [storageKey])
-
+export function StatsRail({ sphere, year, month, annualPct, onSphereChange }: Props) {
   const monthPct = useMemo(() => sphereMonthPct(sphere, year, month), [sphere, year, month])
   const velocity = useMemo(() => buildVelocity(sphere, year), [sphere, year])
   const pct = Math.max(0, Math.min(100, annualPct))
-
-  const rows: LogRow[] = useMemo(() => {
-    const lines = logText
-      .split('\n')
-      .map((l) => l.trim())
-      .filter(Boolean)
-    if (!lines.length) {
-      return [
-        {
-          t: new Date().toLocaleTimeString('en-GB', { hour12: false }).slice(0, 5),
-          who: 'SYS',
-          msg: 'Пустой тактикал — открой редактор.',
-        },
-      ]
-    }
-    return lines.map((msg, i) => ({
-      t: `${String(i + 1).padStart(2, '0')}:00`,
-      who: i % 2 ? 'AI' : 'YOU',
-      msg,
-    }))
-  }, [logText])
 
   const r = 42
   const c = 2 * Math.PI * r
@@ -79,38 +45,7 @@ export function StatsRail({ sphere, year, month, annualPct }: Props) {
 
   return (
     <aside className="stats-rail" data-col>
-      <section className="stats-panel">
-        <div className="stats-panel__head">
-          <h3 className="stats-panel__title">Tactical Log</h3>
-          <button type="button" className="stats-panel__edit" onClick={() => setEditing((v) => !v)}>
-            {editing ? 'Готово' : 'Edit'}
-          </button>
-        </div>
-        {editing ? (
-          <textarea
-            className="tactical-log__editor"
-            rows={8}
-            value={logText}
-            onChange={(e) => {
-              setLogText(e.target.value)
-              savePlanningSetting(storageKey, e.target.value)
-            }}
-            placeholder="Строка = запись тактикала сферы…"
-          />
-        ) : (
-          <ul className="tactical-log">
-            {rows.map((row) => (
-              <li key={`${row.t}-${row.msg}`}>
-                <span className="tactical-log__t">{row.t}</span>
-                <span className={`tactical-log__who tactical-log__who--${row.who.toLowerCase()}`}>
-                  {row.who}
-                </span>
-                <span>{row.msg}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      <TacticalJournal key={sphere.id} sphere={sphere} onSphereChange={onSphereChange} />
 
       <section className="stats-panel">
         <h3 className="stats-panel__title">Sphere Dynamics</h3>

@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict')
 const {chromium} = require('playwright')
+const {legacyText,verifyJournal,verifyTemporal} = require('./journal-cascade-scenarios.cjs')
 const api='http://127.0.0.1:3099/api/sync'
 const web='http://127.0.0.1:4174'
 const now = new Date(), year=String(now.getFullYear()), month=year+'-'+String(now.getMonth()+1).padStart(2,'0')
@@ -11,7 +12,7 @@ const read=async()=> (await fetch(api)).json()
 const getDays=s=>s.spheres[0].months[month].goals[0].weeks[0].days
 async function run() {
   assert.equal((await read()).syncRevision,0,'must use an empty isolated database')
-  const res=await fetch(api,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({spheres:[sphere],habits:[{id:'untouched',name:'Привычка'}],calendar_events:[],baseRevision:0})})
+  const res=await fetch(api,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({spheres:[sphere],settings:{planning:{'sputnik.tactical.work':legacyText}},habits:[{id:'untouched',name:'Привычка'}],calendar_events:[],baseRevision:0})})
   assert.equal(res.status,200)
   const revision=(await read()).syncRevision
   const rejected=await fetch(api,{method:'PUT',headers:{'Content-Type':'application/json'},
@@ -23,7 +24,7 @@ async function run() {
   try {
     const writes=[]
     async function device(mobile) {
-      const ctx=await browser.newContext({viewport:mobile?{width:390,height:844}:{width:1300,height:900}})
+      const ctx=await browser.newContext({hasTouch:mobile,viewport:mobile?{width:390,height:844}:{width:1400,height:900}})
       const state={offline:false}
       await ctx.addInitScript(mobile => {
         sessionStorage.setItem('sputnik.unlocked','1')
@@ -158,10 +159,8 @@ async function run() {
     assert.equal(added.status,200)
     await Promise.all([waitValue(pc.page,4,'Задача директора'),waitValue(phone.page,4,'Задача директора')])
     assert.deepEqual((await read()).calendar_events,[])
-    await phone.page.locator('.stats-panel__edit').click()
-    await phone.page.locator('.tactical-log__editor').fill('Запись с телефона')
-    await pc.page.locator('.tactical-log').getByText('Запись с телефона').waitFor()
-    assert.equal((await read()).settings.planning['sputnik.tactical.work'],'Запись с телефона')
+    await verifyJournal({phone,pc,read})
+    await verifyTemporal({phone,pc,read,web,getDays})
     stopping=true
     console.log('PASS newest rename on both devices, reversed offline delivery, offline restart, API rename, single stored title')
   } finally { stopping=true; await browser.close() }

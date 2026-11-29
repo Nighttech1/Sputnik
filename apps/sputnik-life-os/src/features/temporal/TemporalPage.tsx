@@ -826,7 +826,10 @@ export function TemporalPage() {
         habits={habits}
         sphereColors={sphereColors}
         onClose={() => setCreateOpen(false)}
-        onCreate={(ev) => persist([...eventsRef.current, ev])}
+        onCreate={ev => {
+          const latest = loadJson<CalendarEvent[]>(KEYS.calendarEvents, eventsRef.current)
+          if (!latest.some(item => item.id === ev.id)) persist([...latest, ev])
+        }}
         onSpheresChange={persistSpheres}
       />
     </div>

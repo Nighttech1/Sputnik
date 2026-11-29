@@ -371,47 +371,37 @@ export function collectDayTasks(spheres: Sphere[]): DayTaskOption[] {
   return out
 }
 
-/** Append a DayTask into the given week inside spheres tree. Returns updated spheres + new task id. */
-export function appendDayTaskToWeek(
-  spheres: Sphere[],
-  refs: {
-    sphereId: string
-    monthlyGoalId: string
-    weekId: string
-    text: string
-    description?: string
-  },
-): { spheres: Sphere[]; dayTaskId: string } | null {
-  const dayTaskId = `day-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
-  let found = false
-  const next = spheres.map((s) => {
-    if (s.id !== refs.sphereId) return s
-    const months: Sphere['months'] = {}
-    for (const [mk, month] of Object.entries(s.months ?? {})) {
-      months[mk] = {
-        goals: (month.goals ?? []).map((g) => {
-          if (g.id !== refs.monthlyGoalId) return g
-          return {
-            ...g,
-            weeks: (g.weeks ?? []).map((w) => {
-              if (w.id !== refs.weekId) return w
-              found = true
-              const day: DayTask = {
-                id: dayTaskId,
-                text: refs.text.trim(),
-                done: false,
-                description: refs.description?.trim() || undefined,
-              }
-              return { ...w, days: [...(w.days ?? []), day] }
-            }),
-          }
-        }),
-      }
-    }
-    return { ...s, months }
-  })
-  if (!found) return null
-  return { spheres: next, dayTaskId }
+export type WeekTarget = {
+  sphereId: string
+  yearlyGoalId: string
+  monthKey: string
+  monthlyGoalId: string
+  weekId: string
+}
+
+/** Keep the selected month, all sibling records and their metadata intact. */
+export function appendDayTaskToWeek(spheres: Sphere[], target: WeekTarget, day: DayTask): Sphere[] | null {
+  const sphere = spheres.find(s => s.id === target.sphereId)
+  const month = sphere?.months[target.monthKey]
+  const goal = month?.goals.find(g => g.id === target.monthlyGoalId && g.yearlyGoalId === target.yearlyGoalId)
+  const week = goal?.weeks.find(w => w.id === target.weekId)
+  if (!sphere || !month || !goal || !week) return null
+  if (week.days.some(d => d.id === day.id)) return spheres
+
+  const days = [...week.days, day]
+  const nextWeek = {...week, days, progress: Math.round(days.filter(d=>d.done).length * 100 / days.length)}
+  const nextGoal = {...goal, weeks: goal.weeks.map(w=>w.id === week.id ? nextWeek : w)}
+  nextGoal.progress = rolledProgress(nextGoal)
+  const nextMonth = {...month, goals: month.goals.map(g=>g.id === goal.id ? nextGoal : g)}
+  const next = {...sphere, months: {...sphere.months, [target.monthKey]: nextMonth}}
+  const year = target.monthKey.slice(0,4)
+  const annual = sphere.yearlyGoalsArray[year]
+  if (annual) {
+    const progress = yearlyProgressFromMonths(next, Number(year), target.yearlyGoalId)
+    next.yearlyGoalsArray = {...sphere.yearlyGoalsArray, [year]: annual.map(g =>
+      g.id === target.yearlyGoalId ? {...g, progress} : g)}
+  }
+  return spheres.map(s=>s.id === sphere.id ? next : s)
 }
 
 export function miniMonthCells(viewDate: Date): Array<{ day: number | null; date: Date | null }> {

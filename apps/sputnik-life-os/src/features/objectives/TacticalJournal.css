@@ -1,0 +1,78 @@
+.tactical-log small, .tactical-log span { display: block; }
+.tactical-log small { color: var(--cyan); }
+.tactical-log span { white-space: pre-line; overflow-wrap: anywhere; }
+
+.tactical-journal {
+  width: min(860px, calc(100vw - 32px));
+  max-height: min(82dvh, 770px);
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  color: var(--text);
+  background: #0c1b29;
+  border: 1px solid rgba(0, 229, 255, .36);
+  border-radius: 16px;
+  box-shadow: 0 22px 90px #0009;
+}
+.tactical-journal[open] { display: flex; flex-direction: column; animation: log-appear .16s ease-out; }
+.tactical-journal::backdrop { background: #02080fba; }
+.tactical-journal__header {
+  flex: none; display: flex; align-items: center; justify-content: space-between;
+  padding: 16px 21px; border-bottom: 1px solid var(--border);
+}
+.tactical-journal__header h2 { margin: 3px 0 0; font: 600 21px var(--font-display); }
+.tactical-journal__header p { margin: 0; color: var(--cyan); font-size: 12px; }
+.tactical-journal__header button { width: 38px; height: 38px; font-size: 25px; }
+.tactical-journal button { cursor: pointer; color: inherit; border-radius: 7px; }
+.tactical-journal button:focus-visible, .tactical-journal textarea:focus-visible {
+  outline: 2px solid var(--cyan); outline-offset: 1px;
+}
+.tactical-journal__body {
+  min-height: 0; display: grid; grid-template-columns: minmax(210px, 255px) minmax(0, 1fr);
+}
+.tactical-journal__calendar { padding: 16px; border-right: 1px solid var(--border); }
+.tactical-journal__month, .tactical-journal__group header, .tactical-journal__actions {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+}
+.tactical-journal__month strong { font-size: 14px; }
+.tactical-journal__month button { font-size: 22px; width: 36px; height: 36px; }
+.tactical-journal__grid { display: grid; grid-template-columns: repeat(7, minmax(0,1fr)); text-align: center; gap: 2px; }
+.tactical-journal__grid small { padding: 5px 0; color: var(--muted); font-size: 11px; }
+.tactical-journal__grid button { position: relative; padding: 2px; aspect-ratio: 1; font: inherit; font-size: 13px; }
+.tactical-journal__grid button[aria-current="date"] { box-shadow: inset 0 0 0 1px rgba(0,229,255,.48); }
+.tactical-journal__grid button[data-has-entries="true"]::after {
+  content: ''; position: absolute; left: calc(50% - 2px); bottom: 2px;
+  width: 4px; height: 4px; border-radius: 50%; background: var(--cyan);
+}
+.tactical-journal button[aria-pressed="true"] { background: rgba(0,229,255,.16); color: var(--cyan); }
+.tactical-journal__filters { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 12px; }
+.tactical-journal__filters button, .tactical-journal__actions button { padding: 7px 10px; font-size: 12px; }
+.tactical-journal__content {
+  min-width: 0; overflow: auto; overscroll-behavior: contain; padding: 18px 20px 22px;
+}
+.tactical-journal__form { display: grid; gap: 8px; }
+.tactical-journal__form label, .tactical-journal__group h3 {
+  font-size: 13px; font-weight: 600; color: var(--cyan);
+}
+.tactical-journal .tactical-log__editor { min-height: 82px; box-sizing: border-box; font-size: 15px; }
+.tactical-journal__actions { justify-content: flex-end; }
+.tactical-journal__actions button[type="submit"] { background: #abecf3; color: #10232e; font-weight: 650; }
+.tactical-journal__actions button:disabled { opacity: .45; cursor: default; }
+.tactical-journal__group { margin-top: 16px; }
+.tactical-journal__group h3 { margin: 0 0 5px; }
+.tactical-journal__group article { padding: 10px 0; border-top: 1px solid var(--border); }
+.tactical-journal__group article p { margin: 5px 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.5; }
+.tactical-journal__group header, .tactical-journal__empty { color: var(--muted); font-size: 12px; }
+.tactical-journal__group header button { font-size: 11px; padding: 4px 6px; }
+@keyframes log-appear { from { opacity: 0; transform: translateY(5px); } }
+@media (max-width: 620px) {
+  .tactical-journal { width: calc(100vw - 16px); max-height: calc(100dvh - 20px); }
+  .tactical-journal__header { padding: 10px 15px; }
+  .tactical-journal__body { display: block; overflow: auto; overscroll-behavior: contain; }
+  .tactical-journal__calendar { padding: 8px 15px; border: 0; border-bottom: 1px solid var(--border); }
+  .tactical-journal__grid button { height: 32px; aspect-ratio: auto; }
+  .tactical-journal__filters { margin-top: 4px; }
+  .tactical-journal__content { overflow: visible; padding: 13px 15px; }
+  .tactical-journal .tactical-log__editor { font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { .tactical-journal[open] { animation: none; } }

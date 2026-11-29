@@ -31,7 +31,16 @@ export type MonthData = {
   goals: Goal[]
 }
 
+export type TacticalLogEntry = {
+  id: string
+  date: string
+  createdAt: string
+  text: string
+  author: 'alik' | 'cortana'
+}
+
 export type Sphere = {
+  tacticalLog?: TacticalLogEntry[]
   id: string
   name: string
   image?: string

@@ -20,7 +20,7 @@ type Props = {
   open: boolean
   onClose: () => void
   initial?: Sphere
-  onSphereChange?: (sphere: Sphere) => void
+  onSphereChange: (sphere: Sphere) => void
 }
 
 function pickInitialYear(sphere: Sphere): number {
@@ -87,7 +87,7 @@ export function SphereBoard({ open, onClose, initial = DEMO_SPHERE, onSphereChan
     for (const y of [...new Set(years)]) {
       withYearly = syncAllYearlyProgress(withYearly, y)
     }
-    onSphereChange?.(withYearly)
+    onSphereChange(withYearly)
   }
 
   useEffect(() => {
@@ -438,7 +438,7 @@ export function SphereBoard({ open, onClose, initial = DEMO_SPHERE, onSphereChan
                   </button>
                 </div>
               </div>
-              <StatsRail sphere={sphere} year={year} month={month} annualPct={annualPct} />
+              <StatsRail sphere={sphere} year={year} month={month} annualPct={annualPct} onSphereChange={onSphereChange} />
             </div>
 
             <EvolutionTree sphere={sphere} year={year} />

@@ -1,18 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
+  KEYS,
+  loadJson,
   type CalendarEvent,
   type CalendarEventKind,
   type Habit,
 } from '../../lib/store'
-import {
-  monthKey,
-  type Goal,
-  type Sphere,
-  type WeekBlock,
-  type YearlyGoalItem,
-} from '../../lib/types'
+import type { Sphere } from '../../lib/types'
+import { TaskCascade } from './TaskCascade'
 import {
   appendDayTaskToWeek,
+  type WeekTarget,
   collectDayTasks,
   sphereColorFor,
   toLocalIso,
@@ -30,66 +28,6 @@ type Props = {
   onSpheresChange: (spheres: Sphere[]) => void
 }
 
-type CascadeStep = 'sphere' | 'yearly' | 'monthly' | 'week' | 'day'
-
-type CascadeSel = {
-  sphereId: string | null
-  yearlyGoalId: string | null
-  yearlyText: string | null
-  monthlyGoalId: string | null
-  monthlyText: string | null
-  monthKeyLabel: string | null
-  weekId: string | null
-  weekLabel: string | null
-}
-
-const EMPTY_SEL: CascadeSel = {
-  sphereId: null,
-  yearlyGoalId: null,
-  yearlyText: null,
-  monthlyGoalId: null,
-  monthlyText: null,
-  monthKeyLabel: null,
-  weekId: null,
-  weekLabel: null,
-}
-
-function initialSphereId(spheres: Sphere[]): string | null {
-  if (spheres.length === 1) return spheres[0]!.id
-  return null
-}
-
-function yearlyListForSphere(sphere: Sphere, year: number): YearlyGoalItem[] {
-  const forYear = sphere.yearlyGoalsArray[String(year)] ?? []
-  if (forYear.length) return forYear
-  const all: YearlyGoalItem[] = []
-  for (const list of Object.values(sphere.yearlyGoalsArray ?? {})) {
-    for (const y of list ?? []) all.push(y)
-  }
-  return all
-}
-
-type MonthlyOption = {
-  goal: Goal
-  monthKey: string
-}
-
-function monthlyOptionsForYearly(
-  sphere: Sphere,
-  yearlyGoalId: string,
-  preferMk: string,
-): MonthlyOption[] {
-  const linked: MonthlyOption[] = []
-  for (const [mk, month] of Object.entries(sphere.months ?? {})) {
-    for (const g of month.goals ?? []) {
-      if (g.yearlyGoalId === yearlyGoalId) linked.push({ goal: g, monthKey: mk })
-    }
-  }
-  const preferred = linked.filter((o) => o.monthKey === preferMk)
-  if (preferred.length) return preferred
-  return linked
-}
-
 export function CreateEventDialog({
   open,
   defaultKind = 'task',
@@ -103,28 +41,15 @@ export function CreateEventDialog({
 }: Props) {
   const [kind, setKind] = useState<CalendarEventKind>(defaultKind)
   const [query, setQuery] = useState('')
-  const [sel, setSel] = useState<CascadeSel>(EMPTY_SEL)
-  const [newDayName, setNewDayName] = useState('')
-  const [newDayDesc, setNewDayDesc] = useState('')
-  const [addDayOpen, setAddDayOpen] = useState(false)
   const [eventTitle, setEventTitle] = useState('')
   const [eventDesc, setEventDesc] = useState('')
-
-  const now = useMemo(() => new Date(), [open])
-  const currentYear = now.getFullYear()
-  const preferMk = monthKey(currentYear, now.getMonth() + 1)
 
   useEffect(() => {
     if (!open) return
     setKind(defaultKind)
     setQuery('')
-    setSel({ ...EMPTY_SEL, sphereId: initialSphereId(spheres) })
-    setNewDayName('')
-    setNewDayDesc('')
-    setAddDayOpen(false)
     setEventTitle('')
     setEventDesc('')
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- spheres snapshot at open
   }, [open, defaultKind])
 
   const tasks = useMemo(() => collectDayTasks(spheres), [spheres])
@@ -143,46 +68,6 @@ export function CreateEventDialog({
     if (!q) return list.slice(0, 40)
     return list.filter((h) => h.name.toLowerCase().includes(q)).slice(0, 40)
   }, [habits, query])
-
-  const sphere = useMemo(
-    () => spheres.find((s) => s.id === sel.sphereId) ?? null,
-    [spheres, sel.sphereId],
-  )
-
-  const step: CascadeStep = useMemo(() => {
-    if (!sel.sphereId) return 'sphere'
-    if (!sel.yearlyGoalId) return 'yearly'
-    if (!sel.monthlyGoalId) return 'monthly'
-    if (!sel.weekId) return 'week'
-    return 'day'
-  }, [sel])
-
-  const yearlies = useMemo(
-    () => (sphere ? yearlyListForSphere(sphere, currentYear) : []),
-    [sphere, currentYear],
-  )
-
-  const monthlies = useMemo(
-    () =>
-      sphere && sel.yearlyGoalId
-        ? monthlyOptionsForYearly(sphere, sel.yearlyGoalId, preferMk)
-        : [],
-    [sphere, sel.yearlyGoalId, preferMk],
-  )
-
-  const weeks: WeekBlock[] = useMemo(() => {
-    if (!sphere || !sel.monthlyGoalId) return []
-    for (const month of Object.values(sphere.months ?? {})) {
-      const g = (month.goals ?? []).find((x) => x.id === sel.monthlyGoalId)
-      if (g) return g.weeks ?? []
-    }
-    return []
-  }, [sphere, sel.monthlyGoalId])
-
-  const days = useMemo(() => {
-    const w = weeks.find((x) => x.id === sel.weekId)
-    return (w?.days ?? []).filter((d) => d.text?.trim())
-  }, [weeks, sel.weekId])
 
   if (!open) return null
 
@@ -260,284 +145,56 @@ export function CreateEventDialog({
     onClose()
   }
 
-  const pickDayFromCascade = (dayId: string, text: string, description?: string) => {
-    if (!sel.sphereId || !sel.yearlyGoalId || !sel.monthlyGoalId || !sel.weekId) return
-    pickTask({
-      key: `${sel.sphereId}:${sel.monthlyGoalId}:${sel.weekId}:${dayId}`,
-      text,
-      description,
-      sphereId: sel.sphereId,
-      yearlyGoalId: sel.yearlyGoalId,
-      monthlyGoalId: sel.monthlyGoalId,
-      weekId: sel.weekId,
-      dayTaskId: dayId,
-    })
-  }
-
-  const submitNewDayTask = () => {
-    const text = newDayName.trim()
-    if (!text) return
-    if (!sel.sphereId || !sel.yearlyGoalId || !sel.monthlyGoalId || !sel.weekId) return
-    const result = appendDayTaskToWeek(spheres, {
-      sphereId: sel.sphereId,
-      monthlyGoalId: sel.monthlyGoalId,
-      weekId: sel.weekId,
-      text,
-      description: newDayDesc,
-    })
-    if (!result) return
-    onSpheresChange(result.spheres)
-    const color = sphereColorFor(sel.sphereId, sphereColors)
-    const start = startBase
-    const end = makeEnd(start)
+  function createDay(target: WeekTarget, id: string, text: string, description: string) {
+    const current = loadJson<Sphere[]>(KEYS.spheres, spheres)
+    const updated = appendDayTaskToWeek(current, target, {id, text, description, done:false})
+    if (!updated) return false
+    onSpheresChange(updated)
     onCreate({
-      id: `cal-${Date.now()}-${result.dayTaskId}`,
+      id: `cal-${id}`,
       kind: 'task',
       title: text,
-      description: newDayDesc.trim() || undefined,
-      color,
+      description: description || undefined,
+      color: sphereColorFor(target.sphereId, sphereColors),
       status: 'not_started',
-      start: toLocalIso(start),
-      end: toLocalIso(end),
-      sphereId: sel.sphereId,
-      yearlyGoalId: sel.yearlyGoalId,
-      monthlyGoalId: sel.monthlyGoalId,
-      weekId: sel.weekId,
-      dayTaskId: result.dayTaskId,
+      start: toLocalIso(startBase),
+      end: toLocalIso(makeEnd(startBase)),
+      sphereId: target.sphereId,
+      yearlyGoalId: target.yearlyGoalId,
+      monthlyGoalId: target.monthlyGoalId,
+      weekId: target.weekId,
+      dayTaskId: id,
       updatedAt: new Date().toISOString(),
     })
-    setNewDayName('')
-    setNewDayDesc('')
-    setAddDayOpen(false)
     onClose()
+    return true
   }
 
   const switchKind = (next: CalendarEventKind) => {
     setKind(next)
     setQuery('')
-    setSel({ ...EMPTY_SEL, sphereId: initialSphereId(spheres) })
-    setAddDayOpen(false)
     setEventTitle('')
     setEventDesc('')
   }
-
-  const goBack = () => {
-    setQuery('')
-    setAddDayOpen(false)
-    if (step === 'day') {
-      setSel((s) => ({ ...s, weekId: null, weekLabel: null }))
-      return
-    }
-    if (step === 'week') {
-      setSel((s) => ({
-        ...s,
-        monthlyGoalId: null,
-        monthlyText: null,
-        monthKeyLabel: null,
-        weekId: null,
-        weekLabel: null,
-      }))
-      return
-    }
-    if (step === 'monthly') {
-      setSel((s) => ({
-        ...s,
-        yearlyGoalId: null,
-        yearlyText: null,
-        monthlyGoalId: null,
-        monthlyText: null,
-        monthKeyLabel: null,
-      }))
-      return
-    }
-    if (step === 'yearly') {
-      if (spheres.length <= 1) return
-      setSel(EMPTY_SEL)
-    }
-  }
-
-  const jumpToCrumb = (target: CascadeStep) => {
-    setQuery('')
-    setAddDayOpen(false)
-    if (target === 'sphere') {
-      setSel(EMPTY_SEL)
-      return
-    }
-    if (target === 'yearly') {
-      setSel((s) => ({
-        ...EMPTY_SEL,
-        sphereId: s.sphereId,
-      }))
-      return
-    }
-    if (target === 'monthly') {
-      setSel((s) => ({
-        ...EMPTY_SEL,
-        sphereId: s.sphereId,
-        yearlyGoalId: s.yearlyGoalId,
-        yearlyText: s.yearlyText,
-      }))
-      return
-    }
-    if (target === 'week') {
-      setSel((s) => ({
-        ...s,
-        weekId: null,
-        weekLabel: null,
-      }))
-    }
-  }
-
-  const canGoBack =
-    kind === 'task' &&
-    !searchActive &&
-    (step === 'day' ||
-      step === 'week' ||
-      step === 'monthly' ||
-      (step === 'yearly' && spheres.length > 1))
-
-  const stepTitleRu: Record<CascadeStep, string> = {
-    sphere: 'Выберите сферу',
-    yearly: 'Выберите годовую цель',
-    monthly: 'Выберите месячную цель',
-    week: 'Выберите неделю',
-    day: 'Выберите дневную задачу',
-  }
-
-  const crumbs: Array<{ key: CascadeStep; label: string }> = []
-  if (kind === 'task' && !searchActive) {
-    if (sel.sphereId) {
-      const name = spheres.find((s) => s.id === sel.sphereId)?.name ?? 'Сфера'
-      crumbs.push({ key: 'sphere', label: name })
-    }
-    if (sel.yearlyText) crumbs.push({ key: 'yearly', label: sel.yearlyText })
-    if (sel.monthlyText) {
-      const mk = sel.monthKeyLabel ? ` (${sel.monthKeyLabel})` : ''
-      crumbs.push({ key: 'monthly', label: `${sel.monthlyText}${mk}` })
-    }
-    if (sel.weekLabel) crumbs.push({ key: 'week', label: sel.weekLabel })
-  }
-
-  const renderCascadeList = () => {
-    if (step === 'sphere') {
-      if (!spheres.length) {
-        return <li className="cal-dialog__empty">Нет сфер в Objectives</li>
-      }
-      return spheres.map((s) => (
-        <li key={s.id}>
-          <button
-            type="button"
-            onClick={() => setSel({ ...EMPTY_SEL, sphereId: s.id })}
-          >
-            {s.name}
-          </button>
-        </li>
-      ))
-    }
-
-    if (step === 'yearly') {
-      if (!yearlies.length) {
-        return (
-          <li className="cal-dialog__empty">
-            Нет годовых целей за {currentYear} год (и в других годах тоже пусто)
-          </li>
-        )
-      }
-      return yearlies.map((y) => (
-        <li key={y.id}>
-          <button
-            type="button"
-            onClick={() =>
-              setSel((s) => ({
-                ...s,
-                yearlyGoalId: y.id,
-                yearlyText: y.text,
-                monthlyGoalId: null,
-                monthlyText: null,
-                monthKeyLabel: null,
-                weekId: null,
-                weekLabel: null,
-              }))
-            }
-          >
-            {y.text}
-          </button>
-        </li>
-      ))
-    }
-
-    if (step === 'monthly') {
-      if (!monthlies.length) {
-        return (
-          <li className="cal-dialog__empty">
-            Нет месячных целей, связанных с этой годовой
-          </li>
-        )
-      }
-      return monthlies.map(({ goal, monthKey: mk }) => (
-        <li key={`${mk}:${goal.id}`}>
-          <button
-            type="button"
-            onClick={() =>
-              setSel((s) => ({
-                ...s,
-                monthlyGoalId: goal.id,
-                monthlyText: goal.text,
-                monthKeyLabel: mk,
-                weekId: null,
-                weekLabel: null,
-              }))
-            }
-          >
-            <span className="cal-dialog__item-main">{goal.text}</span>
-            <span className="cal-dialog__item-meta">{mk}</span>
-          </button>
-        </li>
-      ))
-    }
-
-    if (step === 'week') {
-      if (!weeks.length) {
-        return <li className="cal-dialog__empty">Нет недель в этой месячной цели</li>
-      }
-      return weeks.map((w) => (
-        <li key={w.id}>
-          <button
-            type="button"
-            onClick={() =>
-              setSel((s) => ({
-                ...s,
-                weekId: w.id,
-                weekLabel: w.label || 'Неделя',
-              }))
-            }
-          >
-            {w.label || 'Неделя'}
-          </button>
-        </li>
-      ))
-    }
-
-    // day
-    if (!days.length && !addDayOpen) {
-      return <li className="cal-dialog__empty">Нет дневных задач в этой неделе</li>
-    }
-    return days.map((d) => (
-      <li key={d.id}>
-        <button type="button" onClick={() => pickDayFromCascade(d.id, d.text, d.description)}>
-          {d.text}
-        </button>
-      </li>
-    ))
-  }
-
-  const showAddDay = kind === 'task' && !searchActive && step === 'day' && !!sel.weekId
 
   return (
     <div
       className="cal-dialog"
       role="dialog"
       aria-modal
+      aria-label="Создать событие"
+      onKeyDown={e => {
+        if (e.key === 'Escape') { e.stopPropagation(); onClose() }
+        if (e.key !== 'Tab') return
+        const focusable = Array.from(e.currentTarget.querySelectorAll<HTMLElement>(
+          'button:not(:disabled), input:not(:disabled), textarea:not(:disabled)',
+        )).filter(el => el.getClientRects().length)
+        const edge = e.shiftKey ? focusable[0] : focusable.at(-1)
+        if (edge && document.activeElement === edge) {
+          e.preventDefault()
+          ;(e.shiftKey ? focusable.at(-1) : focusable[0])?.focus()
+        }
+      }}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}
@@ -573,30 +230,6 @@ export function CreateEventDialog({
             Мероприятие
           </button>
         </div>
-
-        {kind === 'task' && crumbs.length > 0 && (
-          <nav className="cal-dialog__crumbs" aria-label="Путь выбора">
-            {crumbs.map((c, i) => (
-              <span key={c.key} className="cal-dialog__crumb">
-                {i > 0 && <span className="cal-dialog__crumb-sep">›</span>}
-                <button type="button" onClick={() => jumpToCrumb(c.key)} title="Вернуться к шагу">
-                  {c.label}
-                </button>
-              </span>
-            ))}
-          </nav>
-        )}
-
-        {kind === 'task' && !searchActive && (
-          <div className="cal-dialog__stepbar">
-            {canGoBack && (
-              <button type="button" className="cal-dialog__back" onClick={goBack}>
-                ← Назад
-              </button>
-            )}
-            <span className="cal-dialog__step-title">{stepTitleRu[step]}</span>
-          </div>
-        )}
 
         {kind !== 'event' && (
           <input
@@ -646,7 +279,9 @@ export function CreateEventDialog({
             </div>
           </div>
         ) : (
-          <>
+          kind === 'task' && !searchActive ? (
+            <TaskCascade spheres={spheres} slot={startBase} onPick={pickTask} onCreate={createDay}/>
+          ) : (
             <ul className="cal-dialog__list">
               {kind === 'habit' &&
                 (filteredHabits.length ? (
@@ -675,56 +310,8 @@ export function CreateEventDialog({
                   <li className="cal-dialog__empty">Ничего не найдено</li>
                 ))}
 
-              {kind === 'task' && !searchActive && renderCascadeList()}
             </ul>
-
-            {showAddDay && (
-              <div className="cal-dialog__add-day">
-                {!addDayOpen ? (
-                  <button
-                    type="button"
-                    className="cal-dialog__add-day-btn"
-                    onClick={() => setAddDayOpen(true)}
-                  >
-                    + Добавить дневную задачу
-                  </button>
-                ) : (
-                  <div className="cal-dialog__add-day-form">
-                    <label className="cal-dialog__field">
-                      <span>Название</span>
-                      <input
-                        value={newDayName}
-                        onChange={(e) => setNewDayName(e.target.value)}
-                        placeholder="Новая дневная задача"
-                      />
-                    </label>
-                    <label className="cal-dialog__field">
-                      <span>Описание</span>
-                      <textarea
-                        value={newDayDesc}
-                        onChange={(e) => setNewDayDesc(e.target.value)}
-                        placeholder="Кратко, что сделать…"
-                        rows={3}
-                      />
-                    </label>
-                    <div className="cal-dialog__add-day-actions">
-                      <button type="button" className="cal__btn" onClick={() => setAddDayOpen(false)}>
-                        Отмена
-                      </button>
-                      <button
-                        type="button"
-                        className="cal__btn cal__btn--primary"
-                        disabled={!newDayName.trim()}
-                        onClick={submitNewDayTask}
-                      >
-                        Создать
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-          </>
+          )
         )}
       </div>
     </div>
