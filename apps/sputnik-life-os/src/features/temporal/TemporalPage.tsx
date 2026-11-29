@@ -271,13 +271,16 @@ export function TemporalPage() {
       setSphereColors(loadPlanningSetting(KEYS.sphereColors, {}))
     }
     const dismissSelection = (event: PointerEvent) => {
-      if (event.target instanceof Element && !event.target.closest('.cal-event, .cal-hover')) setSelectedId(null)
+      if (!(event.target instanceof Element) || event.target.closest('.cal-hover')) return
+      const card = event.target.closest<HTMLElement>('.cal-event')
+      if (!card) setSelectedId(null)
+      setHover(current => current?.event.id === card?.dataset.eventId ? current : null)
     }
-    window.addEventListener('pointerdown', dismissSelection)
+    window.addEventListener('pointerdown', dismissSelection, true)
     window.addEventListener('sputnik-remote-applied', refresh)
     window.addEventListener('storage', refresh)
     return () => {
-      window.removeEventListener('pointerdown', dismissSelection)
+      window.removeEventListener('pointerdown', dismissSelection, true)
       window.removeEventListener('sputnik-remote-applied', refresh)
       window.removeEventListener('storage', refresh)
     }

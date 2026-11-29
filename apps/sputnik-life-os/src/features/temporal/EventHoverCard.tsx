@@ -164,17 +164,11 @@ export function EventHoverCard({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose()
     }
-    const onDown = (e: PointerEvent) => {
-      if (e.target instanceof Element && e.target.closest<HTMLElement>('.cal-event')?.dataset.eventId === event.id) return
-      if (ref.current && !ref.current.contains(e.target as Node)) onClose()
-    }
     window.addEventListener('keydown', onKey)
-    window.addEventListener('pointerdown', onDown)
     return () => {
       window.removeEventListener('keydown', onKey)
-      window.removeEventListener('pointerdown', onDown)
     }
-  }, [event.id, onClose])
+  }, [onClose])
 
   const task = useMemo(
     () => (event.kind === 'task' ? resolveTaskHover(event, spheres) : null),

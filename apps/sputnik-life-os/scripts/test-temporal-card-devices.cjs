@@ -208,6 +208,26 @@ async function verifyTaskStatus(page, phone) {
   assert.equal(await started.isChecked(), false)
 }
 
+async function tapOutsideDetails(page) {
+  // The floating card can extend over the header on a 390px screen. Pick visible,
+  // inert space away from the menu, calendar slots and the popover itself.
+  const point = await page.evaluate(() => {
+    const avoid = 'button,a,input,label,[role="dialog"],.cal-event,.cal__col,.weeks-pill'
+    for (let y = 20; y < innerHeight - 16; y += 24) {
+      for (let x = 20; x < innerWidth - 16; x += 24) {
+        const safe = [-12, 0, 12].every(dx => [-12, 0, 12].every(dy => {
+          const node = document.elementFromPoint(x + dx, y + dy)
+          return node && !node.closest(avoid)
+        }))
+        if (safe) return { x, y }
+      }
+    }
+    return null
+  })
+  assert(point, 'find an inert point outside details')
+  await page.touchscreen.tap(point.x, point.y)
+}
+
 async function verifyControls(page, phone) {
   await verifyTaskStatus(page, phone)
   const short = await selectCard(page, brief, phone, !phone)
@@ -216,7 +236,7 @@ async function verifyControls(page, phone) {
   await popup.waitFor()
 
   if (phone) {
-    await page.touchscreen.tap(240, 30)
+    await tapOutsideDetails(page)
     await popup.waitFor({ state: 'hidden' })
     await selectCard(page, brief, true)
   } else {
@@ -241,7 +261,7 @@ async function verifyControls(page, phone) {
   if (phone) {
     await selectCard(page, brief, true)
     await activate(popup.getByRole('checkbox', { name: 'Согласовать сроки' }))
-    await page.touchscreen.tap(240, 30)
+    await tapOutsideDetails(page)
     await popup.waitFor({ state: 'hidden' })
   }
   assert.equal((await savedEvent(page, 'brief')).checklist[0].done, true)
