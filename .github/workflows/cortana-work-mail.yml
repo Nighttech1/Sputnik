@@ -8,6 +8,7 @@ on:
       - '.github/workflows/cortana-work-mail.yml'
       - 'scripts/work-mail-actions.sh'
       - 'cortana_service/work_mail.py'
+      - 'cortana_service/services/tactical_log.py'
       - 'cortana_service/work_envelope.py'
   workflow_dispatch:
 permissions: {}

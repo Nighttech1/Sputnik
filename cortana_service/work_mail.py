@@ -16,6 +16,7 @@ from urllib.parse import urlsplit
 from cortana_service.clients.sputnik_api import SputnikApiClient, SputnikApiError
 from cortana_service.services.day_plan import read_day_plan
 from cortana_service.services.human_voice import MSK
+from cortana_service.services.tactical_log import append_note, read_log
 from cortana_service.weekly_plan import (
     calendar_plan, rename_titles, reschedule_tasks, save_plan, short_title, snapshot, title_audit, window,
 )
@@ -53,6 +54,10 @@ def save_section(api, dump, section):
 
 def execute(api, command, fields, request_id):
     now = datetime.now(MSK)
+    if command == "tactical-log" and len(fields) in (1, 2):
+        return read_log(api, *fields)
+    if command == "add-tactical-note" and len(fields) in (2, 3):
+        return append_note(api, fields[0], fields[1], request_id, fields[2] if len(fields) == 3 else None)
     if command == "backup-status" and not fields:
         result = subprocess.run(
             ["systemctl", "show", "sputnik-daily-backup.timer", "-p", "UnitFileState",
@@ -149,6 +154,8 @@ def process(state, encoded):
         try:
             fields = req.get("fields", [])
             limit = 24_000 if req.get("command") in {"apply-week-plan", "rename-task-titles", "reschedule-tasks", "review-day", "adjust-day-plan"} else 500
+            if req.get("command") == "add-tactical-note":
+                limit = 8000
             if not isinstance(fields, list) or not all(isinstance(s, str) and len(s) <= limit for s in fields):
                 raise ValueError("Неверные параметры.")
             result = execute(client(), req["command"], fields, rid)

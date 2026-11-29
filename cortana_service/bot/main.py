@@ -48,6 +48,7 @@ from cortana_service.services.brief import build_prompt_card
 from cortana_service.services.brief_scheduler import brief_scheduler_loop
 from cortana_service.services.cortana_dialog import CortanaDialog
 from cortana_service.bot.transport import split_message
+from cortana_service.services.tactical_log import journal_command, telegram_reply
 from cortana_service.services.tts import synthesize_voice
 from cortana_service.services.stt import SttError, transcribe_voice_file
 from cortana_service.services.user_settings import (
@@ -120,6 +121,7 @@ async def cmd_start(message: Message) -> None:
     await message.answer(
         "Привет! Я Кортана. Помогу разобраться с планом на день.\n\n"
         "Кнопки внизу:\n"
+        "Журнал сферы: «Запиши в журнал сферы Финансы: моя идея» или «Покажи журнал сферы Финансы».\n\n"
         "• Бриф — задачи из Спутника на день\n"
         "• Расписание — твой чек-лист на сегодня\n"
         "• Сформировать расписание — сложить week/day задачи в GCal (с твоими ограничениями)\n"
@@ -293,8 +295,33 @@ def _should_edit_pending(chat_id: int | str, text: str) -> bool:
     return should_edit_pending(pending, text)
 
 
+async def _speak_reply(message: Message, reply: str, speak: bool) -> None:
+    if speak and os.getenv("CORTANA_TTS_ENABLED", "").lower() in {"1", "true", "yes"}:
+        try:
+            voice = await synthesize_voice(reply)
+            await message.answer_voice(BufferedInputFile(voice, filename="cortana.ogg"))
+        except Exception as exc:
+            logger.warning("Cortana voice reply failed (%s)", type(exc).__name__)
+
+
 async def _dispatch_dialog_text(message: Message, text: str, *, speak: bool = False) -> None:
     """Shared text+voice path: correction vs normal handle_text (C-112)."""
+    journal = journal_command(text)
+    if journal:
+        if not message.from_user or not _can_open_schedule(message, message.from_user.id):
+            await message.answer("Журнал доступен в личном чате владельца.")
+            return
+        try:
+            reply = await asyncio.to_thread(telegram_reply, dialog.api, journal,
+                                            f"tg-{message.chat.id}-{message.message_id}", now=message.date)
+        except ValueError as error:
+            reply = str(error)
+        except Exception:
+            logger.warning("Tactical log request failed", exc_info=False)
+            reply = "Связь со Спутником прервалась. Перечитай журнал, чтобы проверить запись."
+        await safe_answer(message, reply, reply_markup=_menu())
+        await _speak_reply(message, reply, speak)
+        return
     today = datetime.now(MSK).date()
     if requested_plan_day(text, today) == today:
         await _send_menu_payload(message, "schedule")
@@ -334,12 +361,7 @@ async def _dispatch_dialog_text(message: Message, text: str, *, speak: bool = Fa
     else:
         await safe_answer(message, reply, reply_markup=menu)
 
-    if speak and os.getenv("CORTANA_TTS_ENABLED", "").lower() in {"1", "true", "yes"}:
-        try:
-            voice = await synthesize_voice(reply)
-            await message.answer_voice(BufferedInputFile(voice, filename="cortana.ogg"))
-        except Exception as exc:
-            logger.warning("Cortana voice reply failed (%s)", type(exc).__name__)
+    await _speak_reply(message, reply, speak)
 
 
 @router.message(Command("brief"))
@@ -469,6 +491,10 @@ async def on_text(message: Message) -> None:
         return
     _persist_chat_id(message.chat.id)
     text = message.text or ""
+
+    if journal_command(text):
+        await _dispatch_dialog_text(message, text)
+        return
 
     if await _handle_calendar_paste(message, text):
         return

@@ -1,6 +1,11 @@
 name: Deploy Sputnik Cortana
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'cortana_service/bot/main.py'
+      - 'cortana_service/services/tactical_log.py'
   workflow_dispatch:
     inputs:
       publish:
@@ -24,6 +29,11 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - name: Verify journal commands and replay protection
+        run: |
+          python3 -m venv "$RUNNER_TEMP/journal-test"
+          "$RUNNER_TEMP/journal-test/bin/pip" -q install httpx==0.28.1 pydantic==2.13.5 pytest==8.4.2
+          "$RUNNER_TEMP/journal-test/bin/python" -m pytest -q cortana_service/tests/test_tactical_log.py cortana_service/tests/test_work_mail.py
       - name: Check SSH and publish Cortana
         shell: bash
         env:
@@ -31,5 +41,5 @@ jobs:
           DEPLOY_USER: ${{ secrets.INFINITYS_DOOR_VPS_USER }}
           DEPLOY_SSH_KEY: ${{ secrets.INFINITYS_DOOR_VPS_SSH_KEY }}
           DEPLOY_KNOWN_HOSTS: ${{ secrets.BM_VPS_KNOWN_HOSTS }}
-          PUBLISH: ${{ inputs.publish }}
+          PUBLISH: ${{ github.event_name == 'push' || inputs.publish }}
         run: bash scripts/deploy-cortana-actions.sh
