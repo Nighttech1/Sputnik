@@ -10,19 +10,41 @@ export function loadJson<T>(key: string, fallback: T): T {
   }
 }
 
-let onLocalSave: ((key: string, previous: string | null) => void) | null = null
+export type LocalSave = { key: string; previous: string | null }
+type LocalSaveListener = (changes: LocalSave[]) => void
+let onLocalSave: LocalSaveListener | null = null
 
 /** Sync layer listens so typed data can go to the server. */
-export function setLocalSaveListener(fn: ((key: string, previous: string | null) => void) | null) {
+export function setLocalSaveListener(fn: LocalSaveListener | null) {
   onLocalSave = fn
 }
 
+/** Record related sections in one journal entry, after all local writes succeed. */
+export function saveJsonBatch(entries: ReadonlyArray<readonly [string, unknown]>) {
+  const changes = entries.map(([key, value]) => ({
+    key, previous: localStorage.getItem(key), serialized: JSON.stringify(value),
+  })).filter(change => change.previous !== change.serialized)
+  if (!changes.length) return
+
+  let written = 0
+  try {
+    for (const change of changes) {
+      localStorage.setItem(change.key, change.serialized)
+      written++
+    }
+  } catch (error) {
+    while (written > 0) {
+      const { key, previous } = changes[--written]
+      if (previous === null) localStorage.removeItem(key)
+      else localStorage.setItem(key, previous)
+    }
+    throw error
+  }
+  onLocalSave?.(changes)
+}
+
 export function saveJson(key: string, value: unknown) {
-  const previous = localStorage.getItem(key)
-  const serialized = JSON.stringify(value)
-  if (previous === serialized) return
-  localStorage.setItem(key, serialized)
-  onLocalSave?.(key, previous)
+  saveJsonBatch([[key, value]])
 }
 
 // Browser planning fields share the versioned settings section with director notes.

@@ -23,22 +23,28 @@ else:
 PY
 )
 delta="/tmp/sputnik-api-$release.diff"
+full_delta="/tmp/sputnik-api-full-$release.diff"
 backup="/var/backups/sputnik/api-$release.js"
 tmp=$(mktemp "$(dirname "$server")/.sputnik-sync-XXXXXX.js")
-trap 'rm -f -- "$tmp" "$delta" "/tmp/publish-api-$release.sh"' EXIT
-helper="$(dirname "$server")/objective-titles-v1.mjs"
-source="/tmp/objective-titles-$release.mjs"
-node --check "$source"
-if [ -e "$helper" ]; then
-  cmp -- "$source" "$helper"
+trap 'rm -f -- "$tmp" "$delta" "$full_delta" "/tmp/publish-api-$release.sh" "/tmp/task-completion-$release.mjs" "/tmp/objective-titles-$release.mjs"' EXIT
+for module in objective-titles task-completion; do
+  helper="$(dirname "$server")/$module-v1.mjs"
+  source="/tmp/$module-$release.mjs"
+  node --check "$source"
+  if [ -e "$helper" ]; then
+    cmp -- "$source" "$helper"
+  else
+    install -m 644 "$source" "$helper"
+  fi
+done
+if patch --silent --dry-run --force --reverse --fuzz=0 "$server" "$delta"; then exit 0; fi
+# The complete patch also installs revision notifications on older servers.
+if patch --silent --dry-run --batch --forward --fuzz=0 "$server" "$full_delta"; then
+  delta_to_apply=$full_delta
 else
-  install -m 644 "$source" "$helper"
+  delta_to_apply=$delta
 fi
-rm -f -- "$source"
-if ! patch --reject-file=- --silent --batch --forward --fuzz=0 -o "$tmp" "$server" "$delta"; then
-  if patch --silent --dry-run --batch --reverse --fuzz=0 "$server" "$delta"; then exit 0; fi
-  echo "Installed API differs from patch context"; exit 1
-fi
+patch --reject-file=- --silent --batch --forward --fuzz=0 -o "$tmp" "$server" "$delta_to_apply"
 node --check "$tmp"
 install -m 600 "$server" "$backup"
 chmod --reference="$server" "$tmp"

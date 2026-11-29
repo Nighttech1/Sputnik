@@ -11,7 +11,6 @@ import {
 import {
   KEYS,
   loadJson,
-  saveJson,
   loadPlanningSetting,
   savePlanningSetting,
   type CalendarChecklistItem,
@@ -19,7 +18,7 @@ import {
   type CalendarEventStatus,
   type Habit,
 } from '../../lib/store'
-import { saveObjectiveChanges } from '../../lib/objective-titles'
+import { saveCalendarChanges, saveObjectiveChanges } from '../../lib/objective-titles'
 import type { Sphere } from '../../lib/types'
 import { CreateEventDialog } from './CreateEventDialog'
 import { EventHoverCard } from './EventHoverCard'
@@ -302,9 +301,11 @@ export function TemporalPage() {
   const gridH = gridHeightPx()
   const miniCells = useMemo(() => miniMonthCells(viewDate), [viewDate])
 
-  const persist = useCallback((next: CalendarEvent[]) => {
-    setEvents(next)
-    saveJson(KEYS.calendarEvents, next)
+  const persist = useCallback((edit: (latest: CalendarEvent[]) => CalendarEvent[]) => {
+    const result = saveCalendarChanges(edit)
+    eventsRef.current = result.calendarEvents
+    setEvents(result.calendarEvents)
+    setSpheres(result.spheres)
   }, [])
 
   const persistSpheres = useCallback((next: Sphere[]) => {
@@ -315,16 +316,6 @@ export function TemporalPage() {
     setSphereColors(next)
     savePlanningSetting(KEYS.sphereColors, next)
   }, [])
-
-  const updateEvent = useCallback(
-    (id: string, patch: Partial<CalendarEvent>) => {
-      const next = eventsRef.current.map((ev) =>
-        ev.id === id ? { ...ev, ...patch, updatedAt: new Date().toISOString() } : ev,
-      )
-      persist(next)
-    },
-    [persist],
-  )
 
   const goToday = () => setViewDate(new Date())
   const shiftWeek = (dir: -1 | 1) => {
@@ -444,15 +435,15 @@ export function TemporalPage() {
 
       const startIso = toLocalIso(nextStart)
       const endIso = toLocalIso(nextEnd)
-      const next = eventsRef.current.map(ev => ev.id === drag.eventId ? {
+      const applyTime = (source: CalendarEvent[]) => source.map(ev => ev.id === drag.eventId ? {
         ...ev,
         ...(drag.goalMonthKey ? { goalMonthKey: drag.goalMonthKey } : {}),
         start: startIso,
         end: endIso,
         ...(commit ? { updatedAt: new Date().toISOString() } : {}),
       } : ev)
-      if (commit) persist(next)
-      else setEvents(next)
+      if (commit) persist(applyTime)
+      else setEvents(applyTime(eventsRef.current))
     },
     [days, persist],
   )
@@ -526,34 +517,40 @@ export function TemporalPage() {
   const saveChecklist = useCallback(
     (id: string, checklist: CalendarChecklistItem[]) => {
       const description = checklistToDescription(checklist)
-      updateEvent(id, { checklist, description })
+      persist(latest => latest.map(ev => ev.id === id
+        ? { ...ev, checklist, description, updatedAt: new Date().toISOString() }
+        : ev))
     },
-    [updateEvent],
+    [persist],
   )
 
   const setStatus = (id: string, status: CalendarEventStatus) => {
-    updateEvent(id, { status })
+    persist(latest => latest.map(ev => ev.id === id && (ev.status ?? 'not_started') !== status
+      ? { ...ev, status, updatedAt: new Date().toISOString() }
+      : ev))
   }
 
   const copyEvent = (ev: CalendarEvent) => {
-    const start = new Date(ev.start)
-    const end = new Date(ev.end)
-    const dur = Math.max(MIN_DURATION_MS, end.getTime() - start.getTime())
-    const newStart = new Date(start.getTime() + 60 * 60 * 1000)
-    const newEnd = new Date(newStart.getTime() + dur)
-    const copy: CalendarEvent = {
-      ...ev,
-      id: `cal-copy-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      start: toLocalIso(newStart),
-      end: toLocalIso(newEnd),
-      updatedAt: new Date().toISOString(),
-    }
-    persist([...eventsRef.current, copy])
-    setSelectedId(copy.id)
+    const id = `cal-copy-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+    persist(latest => {
+      const original = latest.find(item => item.id === ev.id)
+      if (!original) return latest
+      const start = new Date(original.start)
+      const duration = Math.max(MIN_DURATION_MS, new Date(original.end).getTime() - start.getTime())
+      const newStart = new Date(start.getTime() + 60 * 60 * 1000)
+      const copy: CalendarEvent = {
+        ...original, id,
+        start: toLocalIso(newStart),
+        end: toLocalIso(new Date(newStart.getTime() + duration)),
+        updatedAt: new Date().toISOString(),
+      }
+      return [...latest, copy]
+    })
+    if (eventsRef.current.some(item => item.id === id)) setSelectedId(id)
   }
 
   const deleteEvent = (id: string) => {
-    persist(eventsRef.current.filter((e) => e.id !== id))
+    persist(latest => latest.filter(e => e.id !== id))
     if (selectedId === id) setSelectedId(null)
     if (hover?.event.id === id) setHover(null)
   }
@@ -569,7 +566,7 @@ export function TemporalPage() {
     return ` cal-event--status-${ev.status}`
   }
 
-  const hoverEvent = hover && (events.find(ev => ev.id === hover.event.id) ?? hover.event)
+  const hoverEvent = hover && events.find(ev => ev.id === hover.event.id)
   const checklistEv = checklistEventId
     ? events.find((e) => e.id === checklistEventId)
     : null
@@ -793,7 +790,7 @@ export function TemporalPage() {
                                   onPointerDown={(e) => beginDrag('resize-end', ev, dayIdx, e)}
                                 />
                                 {ev.kind === 'task' && (
-                                  <div className="cal-event__marks" onClick={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()}>
+                                  <div className="cal-event__marks" data-live-view="true" onClick={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()}>
                                     {(['done', 'incomplete'] as const).map(status => {
                                       const label = status === 'done' ? 'Задача выполнена' : 'Начата, но не завершена'
                                       return (
@@ -915,8 +912,7 @@ export function TemporalPage() {
         sphereColors={sphereColors}
         onClose={() => setCreateOpen(false)}
         onCreate={ev => {
-          const latest = loadJson<CalendarEvent[]>(KEYS.calendarEvents, eventsRef.current)
-          if (!latest.some(item => item.id === ev.id)) persist([...latest, ev])
+          persist(latest => latest.some(item => item.id === ev.id) ? latest : [...latest, ev])
         }}
         onSpheresChange={persistSpheres}
       />

@@ -205,6 +205,7 @@ export function EventHoverCard({
       className={`cal-hover${event.kind === 'habit' ? ' cal-hover--habit' : ''}`}
       style={{ left: pos.left, top: pos.top, '--event-accent': accent } as CSSProperties}
       role="dialog"
+      data-live-view="true"
       aria-label={event.title}
       data-pointer-preview={pointerPreview || undefined}
     >

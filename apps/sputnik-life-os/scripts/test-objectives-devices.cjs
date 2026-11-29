@@ -10,6 +10,134 @@ const sphere={image:cover,id:'work',name:'Тестовая сфера',customSou
   months:{[month]:{goals:[{id:'g',text:'Цель месяца',yearlyGoalId:'y',progress:0,weeks:[{id:'w',label:'Неделя',progress:0,days:tasks}]}]}}}
 const read=async()=> (await fetch(api)).json()
 const getDays=s=>s.spheres[0].months[month].goals[0].weeks[0].days
+async function verifyLinkedCompletion({phone, pc}) {
+  const calendar = pc.page, objectives = phone.page
+  const title = 'Задача директора'
+  const dayId = 'director'
+  const initial = await read()
+  const id = initial.calendar_events.find(event => event.dayTaskId === dayId).id
+  const duplicateId = 'completion-second-slot'
+  const freeId = 'completion-unlinked-event'
+  const slot = () => calendar.locator(`[data-event-id="${id}"]`)
+  const dayIndex = getDays(initial).findIndex(day => day.id === dayId)
+  const objectiveRow = objectives.locator('.day-item').nth(dayIndex)
+  const otherMonth = year + (month.endsWith('-01') ? '-02' : '-01')
+
+  async function writeSection(section, edit) {
+    const base = await read()
+    edit(base[section])
+    const response = await fetch(api, {method:'PUT', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({
+        [section]:base[section],
+        baseRevision:base.syncRevision,
+        baseSectionVersions:{[section]:base.sectionVersions[section]},
+      })})
+    assert.equal(response.status, 200, await response.text())
+    return base.syncRevision + 1
+  }
+
+  async function openObjectives() {
+    await objectives.goto(web)
+    await objectives.getByRole('button', {name:/Тестовая сфера/}).click()
+    assert.equal(await objectiveRow.locator('textarea').inputValue(), title)
+  }
+
+  // A completed sibling week and a separate month's 20% goal make all three totals distinct.
+  await writeSection('spheres', spheres => {
+    const s = spheres[0], g = s.months[month].goals[0]
+    g.weeks.push({id:'completed-week', label:'Завершённая неделя', progress:100,
+      days:[{id:'other-complete-day', text:'Другая задача', done:true}]})
+    g.progress = 50
+    s.months[otherMonth] = {goals:[{id:'earlier', text:'Другая цель', yearlyGoalId:'y', weeks:[], progress:20}]}
+    s.yearlyGoalsArray[year][0].progress = 35
+  })
+  function atHour(start, hour) {
+    return start.slice(0, 10) + 'T' + String(hour).padStart(2, '0') + ':00:00'
+  }
+  await writeSection('calendar_events', events => {
+    const event = events.find(e => e.id === id)
+    event.start = atHour(event.start, 11)
+    event.end = atHour(event.start, 12)
+    events.push({id:freeId, title, kind:'event', status:'incomplete', start:atHour(event.start, 16),
+      end:atHour(event.start, 17), description:'Встреча с тем же названием'})
+  })
+  const seed = await read()
+  const free = seed.calendar_events.find(e => e.id === freeId)
+  const calendarIds = [id]
+  const untouched = seed.calendar_events.filter(e => e.id !== id && e.id !== freeId)
+  const completePct = Math.round(100 / getDays(seed).length)
+  await openObjectives()
+
+  async function state(revision, done, statuses) {
+    const week = done ? completePct : 0
+    const goal = Math.round((week + 100) / 2)
+    const annual = Math.round((goal + 20) / 2)
+    await Promise.all([
+      objectives.waitForFunction(({title, done, week}) => {
+        const text = [...document.querySelectorAll('.day-item textarea')].find(input => input.value === title)
+        const checkbox = text?.closest('.day-item')?.querySelector('input[type="checkbox"]')
+        return checkbox?.checked === done && document.querySelector('.week-block__pct')?.textContent === week + '%'
+      }, {title, done, week}, {timeout:12000}),
+      calendar.waitForFunction(rows => rows.every(([id, status]) => {
+        const event = document.querySelector(`[data-event-id="${CSS.escape(id)}"]`)
+        const done = event?.querySelector('[aria-label="Задача выполнена"]')
+        const incomplete = event?.querySelector('[aria-label="Начата, но не завершена"]')
+        return done?.checked === (status === 'done') && incomplete?.checked === (status === 'incomplete')
+      }), calendarIds.map((id,i) => [id,statuses[i]]), {timeout:12000}),
+    ])
+    const snapshot = await read()
+    assert.equal(snapshot.syncRevision, revision, 'one edit commits exactly one SQLite revision')
+    assert.equal(getDays(snapshot)[dayIndex].done, done)
+    assert.deepEqual(calendarIds.map(id => snapshot.calendar_events.find(e => e.id === id)?.status), statuses)
+    const sphere = snapshot.spheres[0], monthly = sphere.months[month].goals[0]
+    assert.deepEqual([monthly.weeks[0].progress, monthly.progress, sphere.yearlyGoalsArray[year][0].progress], [week, goal, annual])
+    assert.equal(monthly.weeks[1].progress, 100)
+    assert.equal(sphere.months[otherMonth].goals[0].progress, 20)
+    assert.deepEqual(snapshot.calendar_events.find(e => e.id === freeId), free)
+    assert.deepEqual(snapshot.calendar_events.filter(e => !calendarIds.includes(e.id) && e.id !== freeId), untouched)
+    return revision
+  }
+
+  const green = slot().getByRole('checkbox', {name:'Задача выполнена'})
+  const yellow = slot().getByRole('checkbox', {name:'Начата, но не завершена'})
+  let revision = await state(seed.syncRevision, false, ['not_started'])
+  await green.click()
+  revision = await state(revision + 1, true, ['done'])
+
+  // A focused status control and its live preview must not block remote revisions.
+  await slot().locator('.cal-event__body').hover({position:{x:8, y:14}})
+  await calendar.getByRole('dialog', {name:title, exact:true}).waitFor()
+  assert.equal(await calendar.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Задача выполнена')
+  // An independent client schedules a second slot under an already completed day.
+  await writeSection('calendar_events', events => {
+    const event = events.find(e => e.id === id)
+    events.push({...event, id:duplicateId, status:'not_started', start:atHour(event.start, 13), end:atHour(event.start, 14)})
+  })
+  calendarIds.push(duplicateId)
+  revision = await state(revision + 1, true, ['done', 'done'])
+  await green.click()
+  revision = await state(revision + 1, false, ['not_started', 'not_started'])
+  const objectiveCheck = objectiveRow.locator('.hud-check')
+  await objectiveCheck.tap()
+  revision = await state(revision + 1, true, ['done', 'done'])
+  await objectiveCheck.tap()
+  revision = await state(revision + 1, false, ['not_started', 'not_started'])
+  await objectiveCheck.tap()
+  revision = await state(revision + 1, true, ['done', 'done'])
+  await yellow.click()
+  revision = await state(revision + 1, false, ['incomplete', 'not_started'])
+  await Promise.all([calendar.reload(), openObjectives()])
+  await state(revision, false, ['incomplete', 'not_started'])
+
+  await writeSection('spheres', spheres => { getDays({spheres})[dayIndex].done = true })
+  revision = await state(revision + 1, true, ['done', 'done'])
+  await writeSection('calendar_events', events => { events.find(e => e.id === duplicateId).status = 'incomplete' })
+  revision = await state(revision + 1, false, ['not_started', 'incomplete'])
+  await Promise.all([calendar.reload(), openObjectives()])
+  await state(revision, false, ['not_started', 'incomplete'])
+  console.log('PASS linked task completion: live Temporal ↔ Objectives, two slots, single-section API, exact progress, one SQLite revision and reload')
+}
+
 async function run() {
   assert.equal((await read()).syncRevision,0,'must use an empty isolated database')
   const res=await fetch(api,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({spheres:[sphere],settings:{planning:{'sputnik.tactical.work':legacyText}},habits:[{id:'untouched',name:'Привычка'}],calendar_events:[],baseRevision:0})})
@@ -161,6 +289,7 @@ async function run() {
     assert.deepEqual((await read()).calendar_events,[])
     await verifyJournal({phone,pc,read})
     await verifyTemporal({phone,pc,read,web,getDays})
+    await verifyLinkedCompletion({phone,pc})
     stopping=true
     console.log('PASS newest rename on both devices, reversed offline delivery, offline restart, API rename, single stored title')
   } finally { stopping=true; await browser.close() }

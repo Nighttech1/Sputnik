@@ -6,6 +6,8 @@ on:
       - 'apps/sputnik-life-os/src/**'
       - 'Sputnik шаблон html/backend/server.js'
       - 'Sputnik шаблон html/backend/objective-titles-v1.mjs'
+      - 'Sputnik шаблон html/backend/task-completion-v1.mjs'
+      - 'Sputnik шаблон html/backend/test/task-completion.test.cjs'
       - 'scripts/publish-sync-api.sh'
       - 'scripts/publish-sputnik-web.sh'
       - 'scripts/sputnik-sphere-covers.py'
@@ -64,7 +66,7 @@ jobs:
           "$test_dir/qa-python/bin/pip" -q install httpx==0.28.1 pydantic==2.13.5
           export SPUTNIK_TEST_PYTHON="$test_dir/qa-python/bin/python"
           backend="$PWD/Sputnik шаблон html/backend"
-          (cd "$backend" && npm ci)
+          (cd "$backend" && npm ci && node --test test/task-completion.test.cjs)
           PORT=3099 HOST=127.0.0.1 STORAGE_MODE=sqlite MEMORY_STORAGE_PATH="$test_dir/memory" SPUTNIK_DB_PATH="$test_dir/test.db" node "$backend/server.js" > "$test_dir/api.log" 2>&1 &
           api_pid=$!
           cd apps/sputnik-life-os
@@ -96,8 +98,11 @@ jobs:
           release="$(date -u +%Y%m%d%H%M%S)-${GITHUB_SHA:0:8}"
           tar -czf "$tmp_dir/sputnik-$release.tar.gz" -C apps/sputnik-life-os/dist .
           api_path='Sputnik шаблон html/backend/server.js'
-          git diff --no-ext-diff 758030ec55f74accc7df3c85ba9eb70cd2ebb264 HEAD -- "$api_path" > "$tmp_dir/api.diff"
+          git diff --no-ext-diff 557c184f4b15dac02eb164ca202b1eaac2597030 HEAD -- "$api_path" > "$tmp_dir/api.diff"
           if [ -s "$tmp_dir/api.diff" ]; then
+            git diff --no-ext-diff 758030ec55f74accc7df3c85ba9eb70cd2ebb264 HEAD -- "$api_path" > "$tmp_dir/api-full.diff"
+            scp -P 22 "${opts[@]}" "$tmp_dir/api-full.diff" "$target:/tmp/sputnik-api-full-$release.diff"
+            scp -P 22 "${opts[@]}" "Sputnik шаблон html/backend/task-completion-v1.mjs" "$target:/tmp/task-completion-$release.mjs"
             scp -P 22 "${opts[@]}" "Sputnik шаблон html/backend/objective-titles-v1.mjs" "$target:/tmp/objective-titles-$release.mjs"
             scp -P 22 "${opts[@]}" "$tmp_dir/api.diff" "$target:/tmp/sputnik-api-$release.diff"
             scp -P 22 "${opts[@]}" scripts/publish-sync-api.sh "$target:/tmp/publish-api-$release.sh"

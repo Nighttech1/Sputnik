@@ -1,5 +1,6 @@
 import { stampObjectiveTitles } from '../../../../Sputnik шаблон html/backend/objective-titles-v1.mjs'
-import { KEYS, loadJson, saveJson } from './store'
+import { reconcileTaskCompletion } from '../../../../Sputnik шаблон html/backend/task-completion-v1.mjs'
+import { KEYS, loadJson, saveJsonBatch, type CalendarEvent } from './store'
 import type { Sphere } from './types'
 
 export { newerTitle, titleStamp } from '../../../../Sputnik шаблон html/backend/objective-titles-v1.mjs'
@@ -25,8 +26,30 @@ export function timestampRenames(previous: Sphere[], next: Sphere[], preserveTim
   return stampObjectiveTitles(previous, next, Math.round(now), () => crypto.randomUUID(), preserveTimed)
 }
 
+function saveLinkedSections(
+  previousSpheres: Sphere[], previousEvents: CalendarEvent[],
+  nextSpheres: Sphere[], nextEvents: CalendarEvent[],
+) {
+  const result = reconcileTaskCompletion(previousSpheres, previousEvents, nextSpheres, nextEvents)
+  const writes: [string, unknown][] = []
+  if (result.spheres !== previousSpheres && (previousSpheres.length || result.spheres.length)) {
+    writes.push([KEYS.spheres, result.spheres])
+  }
+  if (result.calendarEvents !== previousEvents && (previousEvents.length || result.calendarEvents.length)) {
+    writes.push([KEYS.calendarEvents, result.calendarEvents])
+  }
+  saveJsonBatch(writes)
+  return result
+}
+
 export function saveObjectiveChanges(next: Sphere[]) {
-  const stamped = timestampRenames(loadJson<Sphere[]>(KEYS.spheres, []), next)
-  saveJson(KEYS.spheres, stamped)
-  return stamped
+  const previous = loadJson<Sphere[]>(KEYS.spheres, [])
+  const events = loadJson<CalendarEvent[]>(KEYS.calendarEvents, [])
+  return saveLinkedSections(previous, events, timestampRenames(previous, next), events).spheres
+}
+
+export function saveCalendarChanges(edit: (events: CalendarEvent[]) => CalendarEvent[]) {
+  const spheres = loadJson<Sphere[]>(KEYS.spheres, [])
+  const events = loadJson<CalendarEvent[]>(KEYS.calendarEvents, [])
+  return saveLinkedSections(spheres, events, spheres, edit(events))
 }

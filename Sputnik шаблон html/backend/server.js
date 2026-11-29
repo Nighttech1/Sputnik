@@ -471,6 +471,7 @@ app.get('/api/sync', authMiddleware, async (req, res) => {
 app.put('/api/sync', authMiddleware, async (req, res) => {
   try {
     const { stampObjectiveTitles } = await import('./objective-titles-v1.mjs');
+    const { reconcileTaskCompletion } = await import('./task-completion-v1.mjs');
     const { spheres, habits, dreams, milestones, settings, section_backgrounds, calendar_events } = req.body;
     const currentDump = syncService.getFullDumpAsync
       ? await syncService.getFullDumpAsync()
@@ -636,6 +637,14 @@ app.put('/api/sync', authMiddleware, async (req, res) => {
     }
     if (Array.isArray(calendar_events)) {
       dump.calendar_events = calendar_events;
+    }
+    if ((Array.isArray(spheres) || Array.isArray(calendar_events)) &&
+        Array.isArray(dump.spheres) && Array.isArray(dump.calendar_events)) {
+      const linked = reconcileTaskCompletion(
+        currentDump.spheres || [], currentDump.calendar_events || [], dump.spheres, dump.calendar_events,
+      );
+      dump.spheres = linked.spheres;
+      dump.calendar_events = linked.calendarEvents;
     }
     if (syncService.saveFullDumpAsync) {
       await syncService.saveFullDumpAsync(dump);

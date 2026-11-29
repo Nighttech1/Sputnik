@@ -7,7 +7,7 @@ import type { Sphere } from './types'
 import { DEMO_SPHERE } from './mock-data'
 import { observeServerClock } from './objective-titles'
 import { normalizeDream, normalizeSphere } from './normalize'
-import { KEYS, loadJson, saveJson, setLocalSaveListener } from './store'
+import { KEYS, loadJson, saveJson, setLocalSaveListener, type LocalSave } from './store'
 
 /**
  * Sync API origin.
@@ -72,14 +72,18 @@ function authHeaders(): Record<string, string> {
   }
 }
 
-function queueServerPush(key: string, previous: string | null) {
-  if (applyingRemote || !PUSH_KEYS.has(key)) return
+function queueServerPush(changes: LocalSave[]) {
+  if (applyingRemote) return
+  const synced = changes.filter(({ key }) => PUSH_KEYS.has(key))
+  if (!synced.length) return
   const journal = loadJson<Journal | null>(JOURNAL, null)
   if (!journal && localStorage.getItem(DIRTY_KEY)) localStorage.setItem(LEGACY, '1')
   const pending = journal ?? {}
-  if (!(key in pending)) {
+  const added = synced.filter(({ key }) => !(key in pending))
+  if (added.length) {
     try {
-      localStorage.setItem(JOURNAL, JSON.stringify({ ...pending, [key]: previous }))
+      for (const { key, previous } of added) pending[key] = previous
+      localStorage.setItem(JOURNAL, JSON.stringify(pending))
     } catch {
       localStorage.setItem(DIRTY_KEY, '1')
       localStorage.setItem(LEGACY, '1')
