@@ -157,47 +157,109 @@ async function visual(page, phone) {
   await page.screenshot({ path: path.join(screenshots, phone ? 'temporal-phone.png' : 'temporal-desktop.png') })
 }
 
-async function selectCard(page, title, phone) {
-  const body = card(page, title).locator('.cal-event__body')
+async function selectCard(page, title, phone, hoverOnly = false) {
+  const event = card(page, title)
+  const body = event.locator('.cal-event__body')
   await body.scrollIntoViewIfNeeded()
-  if (phone) await body.tap()
-  else await body.click()
-  return card(page, title)
+  // Use the title side. The other side is reserved for the two status checkboxes.
+  const box = await body.boundingBox()
+  const position = { x: box.width / 4, y: box.height / 2 }
+  if (phone) await body.tap({ position })
+  else if (hoverOnly) await body.hover({ position })
+  else await body.click({ position })
+  return event
 }
 
 async function savedEvent(page, id) {
   return page.evaluate(id => JSON.parse(localStorage.getItem('sputnik.calendarEvents')).find(event => event.id === id), id)
 }
 
-async function verifyControls(page, phone) {
-  const short = await selectCard(page, brief, phone)
-  const popup = page.getByRole('dialog', { name: brief, exact: true })
-  await popup.waitFor()
+async function verifyTaskStatus(page, phone) {
+  const short = card(page, brief)
+  const doneName = 'Задача выполнена', startedName = 'Начата, но не завершена'
+  const done = short.getByRole('checkbox', { name: doneName, exact: true })
+  const started = short.getByRole('checkbox', { name: startedName, exact: true })
+  for (const label of [doneName, startedName]) {
+    assert.equal(await page.locator('.cal-event--task').getByRole('checkbox', { name: label }).count(),
+      await page.locator('.cal-event--task').count(), 'each task has a persistent checkbox')
+    assert.equal(await page.locator('.cal-event--event, .cal-event--habit')
+      .getByRole('checkbox', { name: label, includeHidden: true }).count(), 0)
+  }
+  assert.equal(await done.isChecked(), false)
+  assert.equal(await started.isChecked(), false)
   const activate = el => phone ? el.tap() : el.click()
-  for (const [label, status] of [['Не начинал', 'not_started'], ['Не успел закончить', 'incomplete'], ['Завершено', 'done']]) {
-    await activate(short.getByRole('button', { name: label, exact: true }))
+  async function change(control, status) {
+    await activate(control)
+    assert.equal(await done.isChecked(), status === 'done')
+    assert.equal(await started.isChecked(), status === 'incomplete')
     assert.equal((await savedEvent(page, 'brief')).status, status)
   }
+  await change(done, 'done')
+  await change(started, 'incomplete')
+  await change(started, 'not_started')
+  await change(started, 'incomplete')
+  await change(done, 'done')
+  await change(done, 'not_started')
+  await change(done, 'done')
+  await page.waitForFunction(() => !localStorage.getItem('sputnik.syncDirty'))
+  await page.reload()
+  await done.waitFor()
+  assert.equal(await done.isChecked(), true)
+  assert.equal(await started.isChecked(), false)
+}
+
+async function verifyControls(page, phone) {
+  await verifyTaskStatus(page, phone)
+  const short = await selectCard(page, brief, phone, !phone)
+  const popup = page.getByRole('dialog', { name: brief, exact: true })
+  const activate = el => phone ? el.tap() : el.click()
+  await popup.waitFor()
+
+  if (phone) {
+    await page.touchscreen.tap(240, 30)
+    await popup.waitFor({ state: 'hidden' })
+    await selectCard(page, brief, true)
+  } else {
+    // Leaving either a hovered or a clicked card must dismiss details in the next frame.
+    await page.mouse.move(3, 5)
+    await page.evaluate(() => new Promise(requestAnimationFrame))
+    assert.equal(await popup.isVisible(), false, 'mouse leave to an empty area closes a hovered preview')
+    await selectCard(page, brief, false)
+    await popup.waitFor()
+    const box = await popup.boundingBox()
+    await page.mouse.move(box.x + box.width / 2, box.y + 10)
+    await page.evaluate(() => new Promise(requestAnimationFrame))
+    assert.equal(await popup.isVisible(), false, 'moving from the clicked card into the preview closes it')
+    await selectCard(page, brief, false, true)
+  }
+
   await activate(short.getByRole('button', { name: 'Описание', exact: true }))
   const editor = page.getByRole('dialog', { name: 'Описание', exact: true })
   await editor.getByRole('textbox').first().fill('Согласовать сроки')
+  if (!phone) await editor.getByRole('checkbox', { name: 'Выполнено' }).check()
   await activate(editor.getByRole('button', { name: 'Сохранить', exact: true }))
-  await selectCard(page, brief, phone)
-  await activate(popup.getByRole('checkbox', { name: 'Согласовать сроки' }))
+  if (phone) {
+    await selectCard(page, brief, true)
+    await activate(popup.getByRole('checkbox', { name: 'Согласовать сроки' }))
+    await page.touchscreen.tap(240, 30)
+    await popup.waitFor({ state: 'hidden' })
+  }
   assert.equal((await savedEvent(page, 'brief')).checklist[0].done, true)
+  await selectCard(page, brief, phone, !phone)
   await activate(short.getByRole('button', { name: 'Копировать', exact: true }))
-  const copy = page.locator('.cal-event.is-selected')
   assert.equal(await card(page, brief).count(), 2)
+  const copy = page.locator('.cal-event.is-selected')
+  if (!phone) await copy.hover({ position: { x: 10, y: 10 } })
   await activate(copy.getByRole('button', { name: 'Удалить', exact: true }))
   assert.equal(await card(page, brief).count(), 1)
   assert.equal((await savedEvent(page, 'brief')).checklist[0].done, true)
   if (phone) {
-    const seconds = await short.evaluate(el => [el, ...el.querySelectorAll('button')].flatMap(node =>
+    const seconds = await short.evaluate(el => [el, ...el.querySelectorAll('button, input')].flatMap(node =>
       [getComputedStyle(node).transitionDuration, getComputedStyle(node).animationDuration]
         .flatMap(value => value.split(',').map(parseFloat))))
     assert(seconds.every(x => x <= 0.001), 'respect reduced motion for the event and controls')
   }
-  console.log('PASS ' + (phone ? 'touch, reduced motion' : 'mouse') + ': 15-minute card, popover, status, checklist edit and tick, copy and delete')
+  console.log('PASS ' + (phone ? 'touch, reduced motion' : 'mouse') + ': 15-minute task, two exclusive status checkboxes after reload, preview dismissal, checklist, copy and delete')
 }
 
 async function drag(page, locator, dx, dy) {

@@ -354,6 +354,77 @@
 .cal__col:has(.cal-event:focus-within) { z-index: 4; }
 .cal__col:has(.cal-event:hover) { z-index: 5; }
 
+.cal-event__surface {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.cal-event__marks {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  z-index: 13;
+  display: flex;
+  cursor: default;
+}
+
+.cal-event__mark {
+  position: relative;
+  display: grid;
+  width: 21px;
+  height: 21px;
+  place-items: center;
+  cursor: pointer;
+}
+
+.cal-event__mark--done { --mark-color: #81dba6; }
+.cal-event__mark--incomplete { --mark-color: #f5c565; }
+
+.cal-event__mark input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.cal-event__mark span {
+  width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #62717b;
+  border-radius: 4px;
+  color: var(--mark-color);
+  background: #1b2832;
+  font: 700 13px/1 system-ui, sans-serif;
+  opacity: .72;
+  pointer-events: none;
+}
+
+.cal-event__mark input:checked + span {
+  opacity: 1;
+  color: #102027;
+  border-color: var(--mark-color);
+  background: var(--mark-color);
+}
+
+.cal-event__mark input:focus-visible + span {
+  opacity: 1;
+  outline: 2px solid white;
+  outline-offset: 1px;
+}
+
+.cal-event--task .cal-event__time { margin-right: 38px; min-height: 16px; }
+.cal-event--task.cal-event--compact .cal-event__body { padding-right: 43px; }
+.cal-event--task.cal-event--compact .cal-event__time { margin: 0; min-height: 0; }
+
+.cal-hover[data-pointer-preview] { pointer-events: none; }
+
 .cal-event__body {
   flex: 1;
   min-height: 0;
@@ -428,6 +499,11 @@
 @container (max-width: 86px) {
   .cal-event__end,
   .cal-event--compact .cal-event__time { display: none; }
+  .cal-event--task:not(.cal-event--compact) .cal-event__time {
+    margin-right: 0;
+    align-self: flex-start;
+    font-size: 9px;
+  }
   .cal-event__title { font-size: 11.5px; }
   .cal-event__title--word {
     display: block;
@@ -478,8 +554,17 @@
   right: var(--actions-right, 0px);
 }
 
-.cal-event:is(:hover, .is-selected, :focus-within) .cal-event__actions {
+.cal-event:focus-visible .cal-event__actions,
+.cal-event:has(:focus-visible) .cal-event__actions {
   visibility: visible;
+}
+
+@media (any-hover: hover) {
+  .cal-event:hover .cal-event__actions { visibility: visible; }
+}
+
+@media (hover: none) {
+  .cal-event.is-selected .cal-event__actions { visibility: visible; }
 }
 
 body.cal-dragging .cal-event__actions { visibility: hidden; }

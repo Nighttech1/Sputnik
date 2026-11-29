@@ -17,6 +17,7 @@ type Props = {
   event: CalendarEvent
   accent: string
   timeRange: string
+  pointerPreview: boolean
   anchor: Anchor
   spheres: Sphere[]
   habits: Habit[]
@@ -133,6 +134,7 @@ export function EventHoverCard({
   event,
   accent,
   timeRange,
+  pointerPreview,
   anchor,
   spheres,
   habits,
@@ -162,16 +164,17 @@ export function EventHoverCard({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose()
     }
-    const onDown = (e: MouseEvent) => {
+    const onDown = (e: PointerEvent) => {
+      if (e.target instanceof Element && e.target.closest<HTMLElement>('.cal-event')?.dataset.eventId === event.id) return
       if (ref.current && !ref.current.contains(e.target as Node)) onClose()
     }
     window.addEventListener('keydown', onKey)
-    window.addEventListener('mousedown', onDown)
+    window.addEventListener('pointerdown', onDown)
     return () => {
       window.removeEventListener('keydown', onKey)
-      window.removeEventListener('mousedown', onDown)
+      window.removeEventListener('pointerdown', onDown)
     }
-  }, [onClose])
+  }, [event.id, onClose])
 
   const task = useMemo(
     () => (event.kind === 'task' ? resolveTaskHover(event, spheres) : null),
@@ -209,7 +212,7 @@ export function EventHoverCard({
       style={{ left: pos.left, top: pos.top, '--event-accent': accent } as CSSProperties}
       role="dialog"
       aria-label={event.title}
-      onMouseLeave={onClose}
+      data-pointer-preview={pointerPreview || undefined}
     >
       <div className="cal-hover__time">{timeRange}</div>
       {event.kind === 'task' && task && (

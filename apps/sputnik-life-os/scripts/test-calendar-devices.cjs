@@ -15,7 +15,7 @@ async function run() {
   let offline = false
   try {
     async function device(isPhone) {
-      const context = await browser.newContext({ viewport: isPhone ? { width: 390, height: 844 } : { width: 1280, height: 900 } })
+      const context = await browser.newContext({ hasTouch: isPhone, isMobile: isPhone, viewport: isPhone ? { width: 390, height: 844 } : { width: 1280, height: 900 } })
       await context.addInitScript(() => { sessionStorage.setItem('sputnik.unlocked', '1') })
       await context.route('**/*', async route => {
         const req = route.request()

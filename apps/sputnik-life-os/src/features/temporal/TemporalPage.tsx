@@ -50,6 +50,7 @@ import {
 import './TemporalPage.css'
 
 type HoverState = {
+  pointerPreview: boolean
   event: CalendarEvent
   anchor: { x: number; y: number; w: number; h: number }
 }
@@ -269,9 +270,14 @@ export function TemporalPage() {
       setEvents(loadJson(KEYS.calendarEvents, []))
       setSphereColors(loadPlanningSetting(KEYS.sphereColors, {}))
     }
+    const dismissSelection = (event: PointerEvent) => {
+      if (event.target instanceof Element && !event.target.closest('.cal-event, .cal-hover')) setSelectedId(null)
+    }
+    window.addEventListener('pointerdown', dismissSelection)
     window.addEventListener('sputnik-remote-applied', refresh)
     window.addEventListener('storage', refresh)
     return () => {
+      window.removeEventListener('pointerdown', dismissSelection)
       window.removeEventListener('sputnik-remote-applied', refresh)
       window.removeEventListener('storage', refresh)
     }
@@ -343,7 +349,7 @@ export function TemporalPage() {
     openCreate(slot)
   }
 
-  const showHover = (ev: CalendarEvent, el: HTMLElement) => {
+  const showHover = (ev: CalendarEvent, el: HTMLElement, pointerPreview = false) => {
     if (dragRef.current) return
     const r = el.getBoundingClientRect()
     const actions = el.querySelector<HTMLElement>('.cal-event__actions')!
@@ -362,7 +368,7 @@ export function TemporalPage() {
     el.style.setProperty('--actions-bottom', 'auto')
     const y = Math.min(r.top, actionsY)
     const bottom = Math.max(r.bottom, actionsY + actions.offsetHeight)
-    setHover({ event: ev, anchor: { x: r.left, y, w: r.width, h: bottom - y } })
+    setHover({ event: ev, pointerPreview, anchor: { x: r.left, y, w: r.width, h: bottom - y } })
   }
 
   const applyDragLive = useCallback(
@@ -731,13 +737,18 @@ export function TemporalPage() {
                                 height: layout.height,
                                 '--event-accent': eventAccent(ev),
                               } as CSSProperties}
+                              data-event-id={ev.id}
                               tabIndex={0}
                               role="group"
                               aria-label={`${ev.title}, ${startTime}–${endTime}${ev.status ? `, ${STATUS_LABELS[ev.status]}` : ''}`}
                               onFocus={(e) => {
-                                if (e.target === e.currentTarget) showHover(ev, e.currentTarget)
+                                if (e.target === e.currentTarget && e.currentTarget.matches(':focus-visible')) showHover(ev, e.currentTarget)
                               }}
-                              onMouseEnter={(e) => showHover(ev, e.currentTarget)}
+                              onBlur={(e) => {
+                                if (!e.currentTarget.contains(e.relatedTarget)) {
+                                  setHover(current => current?.event.id === ev.id ? null : current)
+                                }
+                              }}
                               onClick={(e) => {
                                 e.stopPropagation()
                                 if (skipNextClickRef.current) {
@@ -745,32 +756,55 @@ export function TemporalPage() {
                                   return
                                 }
                                 setSelectedId(ev.id)
-                                showHover(ev, e.currentTarget)
+                                showHover(ev, e.currentTarget, e.nativeEvent instanceof PointerEvent && e.nativeEvent.pointerType === 'mouse')
                               }}
                               title={ev.title}
                             >
-                              <div
-                                className="cal-event__resize cal-event__resize--top"
-                                onPointerDown={(e) => beginDrag('resize-start', ev, dayIdx, e)}
-                              />
-                              <div
-                                className="cal-event__body"
-                                onPointerDown={(e) => beginDrag('move', ev, dayIdx, e)}
+                              <div className="cal-event__surface"
+                                onPointerEnter={e => {
+                                  if (e.pointerType === 'mouse') showHover(ev, e.currentTarget.parentElement!, true)
+                                }}
+                                onPointerLeave={e => {
+                                  if (e.pointerType === 'mouse') setHover(current => current?.event.id === ev.id ? null : current)
+                                }}
                               >
-                                <span className="cal-event__time" aria-hidden="true">
-                                  {startTime}<span className="cal-event__end">–{endTime}</span>
-                                </span>
-                                <span className={`cal-event__title${/\s/.test(ev.title) ? '' : ' cal-event__title--word'}`}>
-                                  {ev.title}
-                                </span>
-                                {desc ? (
-                                  <span className="cal-event__desc">{desc}</span>
-                                ) : null}
+                                <div
+                                  className="cal-event__resize cal-event__resize--top"
+                                  onPointerDown={(e) => beginDrag('resize-start', ev, dayIdx, e)}
+                                />
+                                <div
+                                  className="cal-event__body"
+                                  onPointerDown={(e) => beginDrag('move', ev, dayIdx, e)}
+                                >
+                                  <span className="cal-event__time" aria-hidden="true">
+                                    {startTime}<span className="cal-event__end">–{endTime}</span>
+                                  </span>
+                                  <span className={`cal-event__title${/\s/.test(ev.title) ? '' : ' cal-event__title--word'}`}>
+                                    {ev.title}
+                                  </span>
+                                  {desc ? (
+                                    <span className="cal-event__desc">{desc}</span>
+                                  ) : null}
+                                </div>
+                                <div
+                                  className="cal-event__resize cal-event__resize--bottom"
+                                  onPointerDown={(e) => beginDrag('resize-end', ev, dayIdx, e)}
+                                />
+                                {ev.kind === 'task' && (
+                                  <div className="cal-event__marks" onClick={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()}>
+                                    {(['done', 'incomplete'] as const).map(status => {
+                                      const label = status === 'done' ? 'Задача выполнена' : 'Начата, но не завершена'
+                                      return (
+                                        <label key={status} className={`cal-event__mark cal-event__mark--${status}`} title={label}>
+                                          <input type="checkbox" checked={ev.status === status} aria-label={label}
+                                            onChange={e => setStatus(ev.id, e.target.checked ? status : 'not_started')} />
+                                          <span aria-hidden="true">{status === 'done' ? '✓' : '△'}</span>
+                                        </label>
+                                      )
+                                    })}
+                                  </div>
+                                )}
                               </div>
-                              <div
-                                className="cal-event__resize cal-event__resize--bottom"
-                                onPointerDown={(e) => beginDrag('resize-end', ev, dayIdx, e)}
-                              />
 
                               <div className="cal-event__actions">
                                 <div className="cal-event__toolbar">
@@ -816,7 +850,7 @@ export function TemporalPage() {
                                   </button>
                                 </div>
 
-                                <div
+                                {ev.kind !== 'task' && <div
                                   className="cal-event__status"
                                   onPointerDown={(e) => e.stopPropagation()}
                                   onClick={(e) => e.stopPropagation()}
@@ -834,7 +868,7 @@ export function TemporalPage() {
                                       </button>
                                     ),
                                   )}
-                                </div>
+                                </div>}
                               </div>
                             </div>
                           )
@@ -852,6 +886,7 @@ export function TemporalPage() {
       {hover && hoverEvent && !dragRef.current && (
         <EventHoverCard
           event={hoverEvent}
+          pointerPreview={hover.pointerPreview}
           accent={eventAccent(hoverEvent)}
           timeRange={`${eventTime(hoverEvent.start)}–${eventTime(hoverEvent.end)}`}
           anchor={hover.anchor}
