@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import {
   calcStreak,
@@ -15,6 +15,8 @@ type Anchor = { x: number; y: number; w: number; h: number }
 
 type Props = {
   event: CalendarEvent
+  accent: string
+  timeRange: string
   anchor: Anchor
   spheres: Sphere[]
   habits: Habit[]
@@ -129,6 +131,8 @@ function ChecklistPreview({
 
 export function EventHoverCard({
   event,
+  accent,
+  timeRange,
   anchor,
   spheres,
   habits,
@@ -202,11 +206,12 @@ export function EventHoverCard({
     <div
       ref={ref}
       className={`cal-hover${event.kind === 'habit' ? ' cal-hover--habit' : ''}`}
-      style={{ left: pos.left, top: pos.top }}
+      style={{ left: pos.left, top: pos.top, '--event-accent': accent } as CSSProperties}
       role="dialog"
       aria-label={event.title}
       onMouseLeave={onClose}
     >
+      <div className="cal-hover__time">{timeRange}</div>
       {event.kind === 'task' && task && (
         <div className="cal-task-hover">
           <div className="cal-task-hover__layout">

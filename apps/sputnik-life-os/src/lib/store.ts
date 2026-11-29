@@ -87,6 +87,8 @@ export type CalendarEvent = {
   status?: CalendarEventStatus
   sphereId?: string
   yearlyGoalId?: string
+  /** Original goal period, retained when a calendar slot moves. */
+  goalMonthKey?: string
   monthlyGoalId?: string
   weekId?: string
   dayTaskId?: string

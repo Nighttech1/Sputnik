@@ -14,6 +14,7 @@ import {
   collectDayTasks,
   sphereColorFor,
   toLocalIso,
+  schedulingPeriod,
 } from './calendarUtils'
 
 type Props = {
@@ -41,26 +42,36 @@ export function CreateEventDialog({
 }: Props) {
   const [kind, setKind] = useState<CalendarEventKind>(defaultKind)
   const [query, setQuery] = useState('')
+  const [taskPath, setTaskPath] = useState<string[]>([])
   const [eventTitle, setEventTitle] = useState('')
   const [eventDesc, setEventDesc] = useState('')
 
   useEffect(() => {
     if (!open) return
     setKind(defaultKind)
+    setTaskPath([])
     setQuery('')
     setEventTitle('')
     setEventDesc('')
   }, [open, defaultKind])
 
-  const tasks = useMemo(() => collectDayTasks(spheres), [spheres])
+  const period = useMemo(() => schedulingPeriod(slotStart ?? new Date()), [slotStart])
+  const tasks = useMemo(() => collectDayTasks(spheres, period), [spheres, period])
 
   const searchActive = query.trim().length > 0
 
   const filteredTasks = useMemo(() => {
     const q = query.trim().toLowerCase()
     if (!q) return []
-    return tasks.filter((t) => t.text.toLowerCase().includes(q)).slice(0, 40)
-  }, [tasks, query])
+    const [sphere, annual, monthly, week] = taskPath
+    return tasks.filter(t =>
+      (!sphere || t.sphereId === sphere) &&
+      (!annual || t.yearlyGoalId === annual) &&
+      (!monthly || t.monthlyGoalId === monthly) &&
+      (!week || t.weekId === week) &&
+      t.text.toLowerCase().includes(q)
+    ).slice(0, 40)
+  }, [tasks, query, taskPath])
 
   const filteredHabits = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -100,6 +111,7 @@ export function CreateEventDialog({
       end: toLocalIso(end),
       sphereId: t.sphereId,
       yearlyGoalId: t.yearlyGoalId,
+      goalMonthKey: period.month,
       monthlyGoalId: t.monthlyGoalId,
       weekId: t.weekId,
       dayTaskId: t.dayTaskId,
@@ -147,7 +159,7 @@ export function CreateEventDialog({
 
   function createDay(target: WeekTarget, id: string, text: string, description: string) {
     const current = loadJson<Sphere[]>(KEYS.spheres, spheres)
-    const updated = appendDayTaskToWeek(current, target, {id, text, description, done:false})
+    const updated = appendDayTaskToWeek(current, target, {id, text, description, date:period.day, done:false})
     if (!updated) return false
     onSpheresChange(updated)
     onCreate({
@@ -161,6 +173,7 @@ export function CreateEventDialog({
       end: toLocalIso(makeEnd(startBase)),
       sphereId: target.sphereId,
       yearlyGoalId: target.yearlyGoalId,
+      goalMonthKey: target.monthKey,
       monthlyGoalId: target.monthlyGoalId,
       weekId: target.weekId,
       dayTaskId: id,
@@ -172,6 +185,7 @@ export function CreateEventDialog({
 
   const switchKind = (next: CalendarEventKind) => {
     setKind(next)
+    setTaskPath([])
     setQuery('')
     setEventTitle('')
     setEventDesc('')
@@ -280,7 +294,7 @@ export function CreateEventDialog({
           </div>
         ) : (
           kind === 'task' && !searchActive ? (
-            <TaskCascade spheres={spheres} slot={startBase} onPick={pickTask} onCreate={createDay}/>
+            <TaskCascade key={period.day} spheres={spheres} period={period} path={taskPath} onPathChange={setTaskPath} onPick={pickTask} onCreate={createDay}/>
           ) : (
             <ul className="cal-dialog__list">
               {kind === 'habit' &&

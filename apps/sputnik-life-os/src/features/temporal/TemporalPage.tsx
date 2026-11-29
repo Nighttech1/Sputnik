@@ -4,6 +4,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react'
@@ -37,6 +38,7 @@ import {
   miniMonthCells,
   minutesFromGridY,
   resolveEventDescription,
+  resolveTaskBranch,
   sameDay,
   setDayTime,
   sphereColorFor,
@@ -61,6 +63,7 @@ type DragState = {
   originClientY: number
   originClientX: number
   originStart: Date
+  goalMonthKey?: string
   originEnd: Date
   durationMs: number
   dayIndex: number
@@ -71,6 +74,13 @@ const STATUS_LABELS: Record<CalendarEventStatus, string> = {
   done: 'Завершено',
   not_started: 'Не начинал',
   incomplete: 'Не успел закончить',
+}
+
+const eventClock = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' })
+
+function eventTime(value: string): string {
+  const timestamp = new Date(value).getTime()
+  return Number.isFinite(timestamp) ? eventClock.format(timestamp) : '—'
 }
 
 function newChecklistId(): string {
@@ -311,7 +321,9 @@ export function TemporalPage() {
   }
 
   const openCreate = (slot: Date | null) => {
-    setSlotStart(slot)
+    const start = new Date(slot ?? viewDate)
+    if (!slot) start.setHours(9, 0, 0, 0)
+    setSlotStart(start)
     setCreateOpen(true)
   }
 
@@ -334,7 +346,23 @@ export function TemporalPage() {
   const showHover = (ev: CalendarEvent, el: HTMLElement) => {
     if (dragRef.current) return
     const r = el.getBoundingClientRect()
-    setHover({ event: ev, anchor: { x: r.left, y: r.top, w: r.width, h: r.height } })
+    const actions = el.querySelector<HTMLElement>('.cal-event__actions')!
+    const grid = el.closest('.cal__main')!.getBoundingClientRect()
+    const scroll = el.closest('.cal__scroll')!.getBoundingClientRect()
+    const left = Math.max(grid.left, 0)
+    const right = Math.min(grid.right, window.innerWidth)
+    const x = Math.max(left, Math.min(r.left, right - actions.offsetWidth))
+    const above = r.top - actions.offsetHeight
+    const actionsY = above >= Math.max(scroll.top, 0)
+      ? above
+      : Math.min(r.bottom, Math.min(scroll.bottom, window.innerHeight) - actions.offsetHeight)
+    el.style.setProperty('--actions-left', `${x - r.left - el.clientLeft}px`)
+    el.style.setProperty('--actions-right', 'auto')
+    el.style.setProperty('--actions-top', `${actionsY - r.top - el.clientTop}px`)
+    el.style.setProperty('--actions-bottom', 'auto')
+    const y = Math.min(r.top, actionsY)
+    const bottom = Math.max(r.bottom, actionsY + actions.offsetHeight)
+    setHover({ event: ev, anchor: { x: r.left, y, w: r.width, h: bottom - y } })
   }
 
   const applyDragLive = useCallback(
@@ -405,7 +433,12 @@ export function TemporalPage() {
       const endIso = toLocalIso(nextEnd)
       setEvents((prev) =>
         prev.map((ev) =>
-          ev.id === drag.eventId ? { ...ev, start: startIso, end: endIso } : ev,
+          ev.id === drag.eventId ? {
+            ...ev,
+            ...(drag.goalMonthKey ? { goalMonthKey: drag.goalMonthKey } : {}),
+            start: startIso,
+            end: endIso,
+          } : ev,
         ),
       )
     },
@@ -468,6 +501,7 @@ export function TemporalPage() {
       originClientY: e.clientY,
       originClientX: e.clientX,
       originStart: start,
+      goalMonthKey: ev.goalMonthKey ?? resolveTaskBranch(ev, spheres)?.monthKey,
       originEnd: end,
       durationMs: Math.max(MIN_DURATION_MS, end.getTime() - start.getTime()),
       dayIndex: dayIdx,
@@ -516,9 +550,9 @@ export function TemporalPage() {
     if (hover?.event.id === id) setHover(null)
   }
 
-  const eventBg = (ev: CalendarEvent): string => {
-    if (ev.kind === 'habit') return 'var(--cal-habit)'
-    if (ev.kind === 'event') return 'var(--cal-event)'
+  const eventAccent = (ev: CalendarEvent): string => {
+    if (ev.kind === 'habit') return 'var(--cal-habit, #81c995)'
+    if (ev.kind === 'event') return 'var(--cal-event, #5eb8c9)'
     return sphereColorFor(ev.sphereId, sphereColors)
   }
 
@@ -527,6 +561,7 @@ export function TemporalPage() {
     return ` cal-event--status-${ev.status}`
   }
 
+  const hoverEvent = hover && (events.find(ev => ev.id === hover.event.id) ?? hover.event)
   const checklistEv = checklistEventId
     ? events.find((e) => e.id === checklistEventId)
     : null
@@ -684,7 +719,9 @@ export function TemporalPage() {
                           if (!layout) return null
                           const desc = resolveEventDescription(ev, spheres)
                           const selected = selectedId === ev.id
-                          const compact = ev.kind === 'task' && layout.height < 35
+                          const compact = layout.height < 44
+                          const startTime = eventTime(ev.start)
+                          const endTime = eventTime(ev.end)
                           return (
                             <div
                               key={ev.id}
@@ -692,7 +729,13 @@ export function TemporalPage() {
                               style={{
                                 top: layout.top,
                                 height: layout.height,
-                                background: eventBg(ev),
+                                '--event-accent': eventAccent(ev),
+                              } as CSSProperties}
+                              tabIndex={0}
+                              role="group"
+                              aria-label={`${ev.title}, ${startTime}–${endTime}${ev.status ? `, ${STATUS_LABELS[ev.status]}` : ''}`}
+                              onFocus={(e) => {
+                                if (e.target === e.currentTarget) showHover(ev, e.currentTarget)
                               }}
                               onMouseEnter={(e) => showHover(ev, e.currentTarget)}
                               onClick={(e) => {
@@ -714,7 +757,12 @@ export function TemporalPage() {
                                 className="cal-event__body"
                                 onPointerDown={(e) => beginDrag('move', ev, dayIdx, e)}
                               >
-                                <span className="cal-event__title">{ev.title}</span>
+                                <span className="cal-event__time" aria-hidden="true">
+                                  {startTime}<span className="cal-event__end">–{endTime}</span>
+                                </span>
+                                <span className={`cal-event__title${/\s/.test(ev.title) ? '' : ' cal-event__title--word'}`}>
+                                  {ev.title}
+                                </span>
                                 {desc ? (
                                   <span className="cal-event__desc">{desc}</span>
                                 ) : null}
@@ -724,66 +772,69 @@ export function TemporalPage() {
                                 onPointerDown={(e) => beginDrag('resize-end', ev, dayIdx, e)}
                               />
 
-                              <div className="cal-event__toolbar">
-                                <button
-                                  type="button"
-                                  className="cal-event__tool"
-                                  title="Копировать"
-                                  aria-label="Копировать"
-                                  onClick={(e) => {
-                                    e.stopPropagation()
-                                    copyEvent(ev)
-                                  }}
-                                  onPointerDown={(e) => e.stopPropagation()}
-                                >
-                                  ⎘
-                                </button>
-                                <button
-                                  type="button"
-                                  className="cal-event__tool"
-                                  title="Описание"
-                                  aria-label="Описание"
-                                  onClick={(e) => {
-                                    e.stopPropagation()
-                                    setHover(null)
-                                    setChecklistEventId(ev.id)
-                                  }}
-                                  onPointerDown={(e) => e.stopPropagation()}
-                                >
-                                  ≡
-                                </button>
-                                <button
-                                  type="button"
-                                  className="cal-event__tool"
-                                  title="Удалить из календаря"
-                                  aria-label="Удалить"
-                                  onClick={(e) => {
-                                    e.stopPropagation()
-                                    deleteEvent(ev.id)
-                                  }}
-                                  onPointerDown={(e) => e.stopPropagation()}
-                                >
-                                  ×
-                                </button>
-                              </div>
+                              <div className="cal-event__actions">
+                                <div className="cal-event__toolbar">
+                                  <button
+                                    type="button"
+                                    className="cal-event__tool"
+                                    title="Копировать"
+                                    aria-label="Копировать"
+                                    onClick={(e) => {
+                                      e.stopPropagation()
+                                      copyEvent(ev)
+                                    }}
+                                    onPointerDown={(e) => e.stopPropagation()}
+                                  >
+                                    Копировать
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="cal-event__tool"
+                                    title="Описание"
+                                    aria-label="Описание"
+                                    onClick={(e) => {
+                                      e.stopPropagation()
+                                      setHover(null)
+                                      setChecklistEventId(ev.id)
+                                    }}
+                                    onPointerDown={(e) => e.stopPropagation()}
+                                  >
+                                    Описание
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="cal-event__tool"
+                                    title="Удалить из календаря"
+                                    aria-label="Удалить"
+                                    onClick={(e) => {
+                                      e.stopPropagation()
+                                      deleteEvent(ev.id)
+                                    }}
+                                    onPointerDown={(e) => e.stopPropagation()}
+                                  >
+                                    Удалить
+                                  </button>
+                                </div>
 
-                              <div
-                                className="cal-event__status"
-                                onPointerDown={(e) => e.stopPropagation()}
-                                onClick={(e) => e.stopPropagation()}
-                              >
-                                {(Object.keys(STATUS_LABELS) as CalendarEventStatus[]).map(
-                                  (st) => (
-                                    <button
-                                      key={st}
-                                      type="button"
-                                      className={`cal-event__status-btn${ev.status === st ? ' is-on' : ''}`}
-                                      onClick={() => setStatus(ev.id, st)}
-                                    >
-                                      {STATUS_LABELS[st]}
-                                    </button>
-                                  ),
-                                )}
+                                <div
+                                  className="cal-event__status"
+                                  onPointerDown={(e) => e.stopPropagation()}
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  {(Object.keys(STATUS_LABELS) as CalendarEventStatus[]).map(
+                                    (st) => (
+                                      <button
+                                        key={st}
+                                        type="button"
+                                        className={`cal-event__status-btn${ev.status === st ? ' is-on' : ''}`}
+                                        aria-pressed={ev.status === st}
+                                        onClick={() => setStatus(ev.id, st)}
+                                      >
+                                        {STATUS_LABELS[st]}
+                                      </button>
+                                    ),
+                                  )}
+                                </div>
                               </div>
                             </div>
                           )
@@ -798,11 +849,11 @@ export function TemporalPage() {
         </div>
       </div>
 
-      {hover && !dragRef.current && (
+      {hover && hoverEvent && !dragRef.current && (
         <EventHoverCard
-          event={
-            events.find((e) => e.id === hover.event.id) ?? hover.event
-          }
+          event={hoverEvent}
+          accent={eventAccent(hoverEvent)}
+          timeRange={`${eventTime(hoverEvent.start)}–${eventTime(hoverEvent.end)}`}
           anchor={hover.anchor}
           spheres={spheres}
           habits={habits}

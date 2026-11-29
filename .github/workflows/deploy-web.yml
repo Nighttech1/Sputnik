@@ -46,6 +46,7 @@ jobs:
           trap 'kill "$preview_pid" 2>/dev/null || true' EXIT
           curl -fsS --retry 15 --retry-connrefused --retry-delay 1 http://127.0.0.1:4173/ -o /dev/null
           node scripts/test-calendar-devices.cjs
+          node scripts/test-temporal-card-devices.cjs
       - name: Verify open objectives on two devices against isolated SQLite
         run: |
           set -euo pipefail
@@ -103,6 +104,10 @@ jobs:
           test -n "$asset"
           curl -fsS --max-time 20 "https://sputnik.nighttech.ru$asset" -o "$tmp_dir/live.js"
           cmp "apps/sputnik-life-os/dist$asset" "$tmp_dir/live.js"
+          stylesheet=$(grep -oE 'href="/assets/[^"]+\.css"' "$tmp_dir/live.html" | head -1 | cut -d'"' -f2)
+          test -n "$stylesheet"
+          curl -fsS --max-time 20 "https://sputnik.nighttech.ru$stylesheet" -o "$tmp_dir/live.css"
+          cmp "apps/sputnik-life-os/dist$stylesheet" "$tmp_dir/live.css"
           curl -fsS --max-time 10 "https://sputnik.nighttech.ru/api/sync/revision?after=0" -o "$tmp_dir/revision.json"
           node -e 'const r = require(process.argv[1]); if (!Number.isSafeInteger(r.syncRevision) || r.syncRevision < 1) process.exit(1)' "$tmp_dir/revision.json"
       - name: Decode production sphere covers in Chromium

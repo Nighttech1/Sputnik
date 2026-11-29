@@ -1,24 +1,25 @@
 import { useRef, useState, type KeyboardEvent } from 'react'
 import type { Sphere } from '../../lib/types'
-import type { DayTaskOption, WeekTarget } from './calendarUtils'
+import { schedulingDays, schedulingGoals, schedulingWeeks, type DayTaskOption, type SchedulingPeriod, type WeekTarget } from './calendarUtils'
 import './TaskCascade.css'
 
 type Option = { key: string; label: string; detail?: string }
 
 type Props = {
   spheres: Sphere[]
-  slot: Date
+  period: SchedulingPeriod
+  path: string[]
+  onPathChange: (path: string[]) => void
   onPick: (task: DayTaskOption) => void
   onCreate: (target: WeekTarget, id: string, text: string, description: string) => boolean
 }
 
 const levels = ['sphere', 'yearly', 'monthly', 'week', 'day'] as const
 const headings = ['Сферы', 'Годовые цели', 'Месячные цели', 'Недели', 'Дневные задачи']
-const empty = ['Нет сфер', 'Нет годовых целей', 'Нет связанных месячных целей', 'Нет недель', 'Пока нет дневных задач']
+const empty = ['Нет сфер', 'Нет годовых целей на выбранный год', 'Нет связанных целей на выбранный месяц', 'Нет недель для выбранной даты', 'Нет дневных задач для выбранной даты']
 
 // The first four columns navigate; only a deliberate action in the last one writes.
-export function TaskCascade({spheres, slot, onPick, onCreate}: Props) {
-  const [path, setPath] = useState<string[]>([])
+export function TaskCascade({spheres, period, path, onPathChange, onPick, onCreate}: Props) {
   const [draft, setDraft] = useState<{id: string; target: WeekTarget; trail: string} | null>(null)
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
@@ -27,22 +28,15 @@ export function TaskCascade({spheres, slot, onPick, onCreate}: Props) {
   const submitting = useRef(false)
 
   const sphere = spheres.find(s => s.id === path[0])
-  const currentYear = String(slot.getFullYear())
-  const currentMonth = currentYear + '-' + String(slot.getMonth() + 1).padStart(2, '0')
-  const years = Object.entries(sphere?.yearlyGoalsArray ?? {}).sort(([a],[b]) =>
-    Number(b === currentYear) - Number(a === currentYear) || b.localeCompare(a))
-  const annuals = years.flatMap(([year, rows]) => rows.map(g => ({
-    key: year + '/' + g.id, label: g.text, detail: year, goal: g,
-  })))
-  const annual = annuals.find(a => a.key === path[1])
-  const months = Object.entries(sphere?.months ?? {}).sort(([a],[b]) =>
-    Number(b === currentMonth) - Number(a === currentMonth) || b.localeCompare(a))
-  const monthly = months.flatMap(([key, month]) => month.goals.filter(g => annual && g.yearlyGoalId === annual.goal.id)
-    .map(g => ({key: key + '/' + g.id, label: g.text, detail: key, goal: g})))
+  const available = sphere ? schedulingGoals(sphere, period) : { annual: [], monthly: [] }
+  const annuals = available.annual.map(g => ({key:g.id, label:g.text, detail:period.year}))
+  const annual = annuals.find(g => g.key === path[1])
+  const monthly = available.monthly.filter(g => g.yearlyGoalId === annual?.key)
+    .map(g => ({key:g.id, label:g.text, detail:period.month, goal:g}))
   const goal = monthly.find(g => g.key === path[2])
-  const weeks = goal?.goal.weeks ?? []
+  const weeks = goal ? schedulingWeeks(goal.goal, period) : []
   const week = weeks.find(w => w.id === path[3])
-  const days = week?.days.filter(d => d.text.trim()) ?? []
+  const days = week ? schedulingDays(week, period) : []
 
   const columns: Option[][] = [spheres.map(s => ({key:s.id, label:s.name}))]
   if (sphere) columns.push(annuals)
@@ -52,7 +46,7 @@ export function TaskCascade({spheres, slot, onPick, onCreate}: Props) {
   const last = columns.length - 1
   const trail = columns.slice(0,-1).map((items,i) => items.find(o => o.key === path[i])?.label).join(' › ')
   const target = sphere && annual && goal && week ? {
-    sphereId:sphere.id, yearlyGoalId:annual.goal.id, monthKey:goal.detail, monthlyGoalId:goal.goal.id, weekId:week.id,
+    sphereId:sphere.id, yearlyGoalId:annual.key, monthKey:period.month, monthlyGoalId:goal.goal.id, weekId:week.id,
   } : null
 
   function focusColumn(level: number, selected?: string) {
@@ -65,13 +59,13 @@ export function TaskCascade({spheres, slot, onPick, onCreate}: Props) {
   }
 
   function browse(level: number, key: string, focusChild: boolean) {
-    if (focusChild || path[level] !== key) setPath([...path.slice(0,level), key])
+    if (focusChild || path[level] !== key) onPathChange([...path.slice(0,level), key])
     if (focusChild) focusColumn(level+1)
   }
 
   function back(level: number) {
     if (level < 1) return
-    setPath(path.slice(0,level-1))
+    onPathChange(path.slice(0,level-1))
     focusColumn(level-1,path[level-1])
   }
 

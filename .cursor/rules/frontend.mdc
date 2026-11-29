@@ -25,6 +25,8 @@ alwaysApply: false
 10. `knowledge/engineering/roles/frontend.md`
 11. Реестр плагинов: `plugins/frontend/PLUGINS.md`
 
+Для карточек и сетки Temporal применяй критерии раздела Temporal event cards в [дизайн-системе Sputnik](../../apps/sputnik-life-os/DESIGN.md). Сверяй плотные слоты и доступность всех действий на мобильном и настольном экранах.
+
 ## B) Flutter Life OS (data app)
 
 Перед работой:

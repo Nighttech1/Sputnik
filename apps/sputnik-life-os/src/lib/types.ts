@@ -2,6 +2,7 @@ export type DayTask = {
   id: string
   text: string
   done: boolean
+  date?: string
   description?: string
 }
 

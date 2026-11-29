@@ -1,0 +1,248 @@
+const assert = require('node:assert/strict')
+const { mkdir } = require('node:fs/promises')
+const path = require('node:path')
+const { chromium } = require('playwright')
+const { sectionVersions } = require('../../../Sputnik шаблон html/backend/sync-section-versions')
+
+const web = process.env.SPUTNIK_TEST_WEB || 'http://127.0.0.1:4173'
+const screenshots = process.env.SPUTNIK_SCREENSHOT_DIR
+const today = '2026-11-25T10:00:00Z'
+const currentDay = 'Обзор прототипа'
+const brief = 'Сверка планов'
+
+function monthGoal(id, parent, title, task) {
+  return { id, yearlyGoalId: parent, text: title, progress: 0, weeks: [
+    { id: 'w-' + id, label: 'Спринт ' + id, progress: 0, days: [{ id: 'd-' + id, text: task, done: false }] },
+  ] }
+}
+
+function fixture() {
+  const first = monthGoal('design', 'launch', 'Первый релиз', currentDay)
+  first.weeks[0].days[0].date = '2026-11-25'
+  first.weeks[0].days.push({ id: 'other-day', text: 'Обзор четверга', date: '2026-11-26', done: false })
+  first.weeks.push({ id: 'archived-week', label: '2026-11-16 — архив', progress: 0,
+    days: [{ id: 'archived-day', text: 'Обзор прошлой недели', done: false }] })
+  first.weeks.push({ id: 'other-week', label: 'Следующий спринт', progress: 0,
+    days: [{ id: 'd-other-week', text: 'Обзор отзывов', done: false }] })
+  const sphere = { id: 'studio', name: 'Студия', yearlyGoalsArray: {
+    2025: [{ id: 'archive', text: 'Архивный план' }, { id: 'launch', text: 'Прошлогодний запуск' }],
+    2026: [{ id: 'launch', text: 'Запуск продукта' }, { id: 'research', text: 'Исследования' }],
+    2027: [{ id: 'future', text: 'Будущий запуск' }],
+  }, months: {
+    '2025-11': { goals: [monthGoal('design', 'launch', 'Архивный релиз', 'Обзор старого прототипа')] },
+    '2026-11': { goals: [first, monthGoal('study', 'research', 'Интервью', 'Обзор интервью'),
+      monthGoal('orphan', 'archive', 'Цель из старого года', 'Обзор устаревшей цели')] },
+    '2026-12': { goals: [monthGoal('dec', 'launch', 'Декабрьский релиз', 'Обзор декабря')] },
+    '2026-10': { goals: [monthGoal('oct', 'launch', 'Октябрьский релиз', 'Обзор октября')] },
+  } }
+  function entry(id, title, day, time, minutes, data = {}) {
+    const start = new Date('2026-11-' + day + 'T' + time + ':00Z')
+    return { id, title, kind: 'event', start: start.toISOString(), end: new Date(+start + minutes * 60000).toISOString(),
+      updatedAt: today, ...data }
+  }
+  const task = { kind: 'task', sphereId: 'studio', yearlyGoalId: 'launch', monthlyGoalId: 'design', weekId: 'w-design', dayTaskId: 'd-design' }
+  const home = { id: 'home', name: 'Дом', yearlyGoalsArray: { 2026: [{ id: 'budget', text: 'Бюджет' }] },
+    months: { '2026-11': { goals: [monthGoal('expenses', 'budget', 'Расходы', 'Обзор расходов')] } } }
+  return { spheres: [sphere, home], habits: [{ id: 'walk', name: 'Прогулка' }], dreams: [], milestones: {}, syncRevision: 1, calendar_events: [
+    entry('morning', 'План дня', 23, '06:15', 45),
+    entry('reading', 'Чтение', 24, '06:45', 45, { kind: 'habit', habitId: 'read' }),
+    entry('notes', 'Заметки', 25, '06:00', 30, { ...task }),
+    entry('prototype', currentDay, 23, '08:45', 90, { ...task, description: 'Проверить сценарий первого входа' }),
+    entry('brief', brief, 24, '09:15', 15, { ...task, dayTaskId: 'd-other-week', weekId: 'other-week' }),
+    entry('meeting', 'Дизайн-ревью', 25, '09:00', 75, { description: 'Обсудить макеты с командой' }),
+    entry('walk', 'Прогулка', 24, '10:00', 45, { kind: 'habit', habitId: 'walk' }),
+    entry('review', 'Итоги недели', 27, '09:30', 60, { status: 'done' }),
+    entry('call', 'Интервью', 26, '08:30', 45), entry('planning', 'Планирование', 23, '10:45', 60),
+  ] }
+}
+
+async function openDevice(browser, phone) {
+  const dump = fixture()
+  const context = await browser.newContext({ viewport: phone ? { width: 390, height: 844 } : { width: 1440, height: 960 },
+    hasTouch: phone, isMobile: phone, timezoneId: 'UTC', reducedMotion: phone ? 'reduce' : 'no-preference' })
+  await context.addInitScript(() => sessionStorage.setItem('sputnik.unlocked', '1'))
+  await context.route('**/*', async route => {
+    const request = route.request(), url = new URL(request.url())
+    if (url.origin !== new URL(web).origin) return route.abort()
+    if (url.pathname !== '/api/sync') return route.continue()
+    if (request.method() === 'PUT') {
+      const patch = request.postDataJSON()
+      if (patch.baseRevision !== dump.syncRevision) return route.fulfill({ status: 409, json: { code: 'SYNC_STALE' } })
+      for (const key of ['calendar_events', 'spheres', 'habits', 'settings']) if (key in patch) dump[key] = patch[key]
+      dump.syncRevision++
+    }
+    return route.fulfill({ json: { ...dump, success: true, sectionVersions: sectionVersions(dump) } })
+  })
+  const page = await context.newPage()
+  page.setDefaultTimeout(5500)
+  await page.clock.setFixedTime(new Date(today))
+  await page.goto(web + '/temporal')
+  await card(page, brief).waitFor()
+  return page
+}
+
+function card(page, title) {
+  return page.locator('.cal-event').and(page.getByTitle(title, { exact: true }))
+}
+
+async function verifyCascade(page, phone) {
+  const choose = el => phone ? el.tap() : el.hover()
+  const level = name => page.locator('[data-task-level="' + name + '"]')
+  const option = (name, label) => level(name).getByRole('button', { name: new RegExp(label) })
+  await page.getByRole('button', { name: 'Создать', exact: true }).click()
+  const search = page.getByPlaceholder('Поиск дневной задачи…')
+  const choices = page.locator('.cal-dialog__list button')
+  async function expectSearch(...titles) {
+    await search.fill('Обзор')
+    assert.deepEqual((await choices.allTextContents()).sort(), titles.sort())
+    await search.fill('')
+  }
+  await expectSearch(currentDay, 'Обзор отзывов', 'Обзор интервью', 'Обзор расходов')
+  await choose(option('sphere', 'Студия'))
+  assert.equal(await level('yearly').getByRole('button').count(), 2)
+  await expectSearch(currentDay, 'Обзор отзывов', 'Обзор интервью')
+  await choose(option('yearly', 'Запуск продукта'))
+  assert.equal(await level('monthly').getByRole('button').count(), 1)
+  await expectSearch(currentDay, 'Обзор отзывов')
+  await choose(option('monthly', 'Первый релиз'))
+  assert.equal(await level('week').getByRole('button').count(), 2)
+  await expectSearch(currentDay, 'Обзор отзывов')
+  await choose(option('week', 'Спринт design'))
+  assert.equal(await level('day').locator('.task-cascade__option').count(), 1)
+  await option('day', currentDay).waitFor()
+  await expectSearch(currentDay)
+  await option('day', currentDay).waitFor()
+  await level('day').getByRole('button', { name: 'Создать новую' }).click()
+  const form = page.getByRole('form', { name: 'Новая дневная задача' })
+  await form.getByLabel('Название').fill('Собрать результаты')
+  await form.getByRole('button', { name: 'Создать', exact: true }).click()
+  await card(page, 'Собрать результаты').waitFor()
+  await page.waitForFunction(() => !localStorage.getItem('sputnik.syncDirty'))
+  await page.reload()
+  await card(page, 'Собрать результаты').waitFor()
+  const record = await page.evaluate(() => {
+    const sphere = JSON.parse(localStorage.getItem('sputnik.spheres')).find(s => s.id === 'studio')
+    const days = sphere.months['2026-11'].goals.find(g => g.id === 'design').weeks.find(w => w.id === 'w-design').days
+    return days.find(d => d.text === 'Собрать результаты')
+  })
+  assert.equal(record.date, '2026-11-25')
+  await selectCard(page, 'Собрать результаты', phone)
+  const details = page.getByRole('dialog', { name: 'Собрать результаты' })
+  await details.getByText('Запуск продукта', { exact: true }).waitFor()
+  await page.keyboard.press('Escape')
+  await selectCard(page, currentDay, phone)
+  const original = page.getByRole('dialog', { name: currentDay, exact: true })
+  for (const text of [currentDay, 'Первый релиз', 'Запуск продукта']) {
+    await original.getByText(text, { exact: true }).waitFor()
+  }
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Следующая неделя' }).click()
+  await page.getByRole('button', { name: 'Создать', exact: true }).click()
+  await expectSearch('Обзор декабря')
+  await page.keyboard.press('Escape')
+  console.log('PASS ' + (phone ? 'touch' : 'hover') + ' cascade, dated/undated tasks, parent-scoped search, linked creation after reload, next month')
+}
+
+async function visual(page, phone) {
+  if (!screenshots) return
+  await mkdir(screenshots, { recursive: true })
+  const target = card(page, currentDay)
+  await target.evaluate((el, phone) => {
+    if (phone) { window.scrollTo(0, 0); return }
+    const scroll = el.closest('.cal__scroll')
+    if (scroll.scrollHeight > scroll.clientHeight) scroll.scrollTop = el.offsetTop - 90
+    else el.scrollIntoView({ block: 'center', inline: 'nearest' })
+  }, phone)
+  await page.mouse.move(0, 0)
+  await page.screenshot({ path: path.join(screenshots, phone ? 'temporal-phone.png' : 'temporal-desktop.png') })
+}
+
+async function selectCard(page, title, phone) {
+  const body = card(page, title).locator('.cal-event__body')
+  await body.scrollIntoViewIfNeeded()
+  if (phone) await body.tap()
+  else await body.click()
+  return card(page, title)
+}
+
+async function savedEvent(page, id) {
+  return page.evaluate(id => JSON.parse(localStorage.getItem('sputnik.calendarEvents')).find(event => event.id === id), id)
+}
+
+async function verifyControls(page, phone) {
+  const short = await selectCard(page, brief, phone)
+  const popup = page.getByRole('dialog', { name: brief, exact: true })
+  await popup.waitFor()
+  const activate = el => phone ? el.tap() : el.click()
+  for (const [label, status] of [['Не начинал', 'not_started'], ['Не успел закончить', 'incomplete'], ['Завершено', 'done']]) {
+    await activate(short.getByRole('button', { name: label, exact: true }))
+    assert.equal((await savedEvent(page, 'brief')).status, status)
+  }
+  await activate(short.getByRole('button', { name: 'Описание', exact: true }))
+  const editor = page.getByRole('dialog', { name: 'Описание', exact: true })
+  await editor.getByRole('textbox').first().fill('Согласовать сроки')
+  await activate(editor.getByRole('button', { name: 'Сохранить', exact: true }))
+  await selectCard(page, brief, phone)
+  await activate(popup.getByRole('checkbox', { name: 'Согласовать сроки' }))
+  assert.equal((await savedEvent(page, 'brief')).checklist[0].done, true)
+  await activate(short.getByRole('button', { name: 'Копировать', exact: true }))
+  const copy = page.locator('.cal-event.is-selected')
+  assert.equal(await card(page, brief).count(), 2)
+  await activate(copy.getByRole('button', { name: 'Удалить', exact: true }))
+  assert.equal(await card(page, brief).count(), 1)
+  assert.equal((await savedEvent(page, 'brief')).checklist[0].done, true)
+  if (phone) {
+    const seconds = await short.evaluate(el => [el, ...el.querySelectorAll('button')].flatMap(node =>
+      [getComputedStyle(node).transitionDuration, getComputedStyle(node).animationDuration]
+        .flatMap(value => value.split(',').map(parseFloat))))
+    assert(seconds.every(x => x <= 0.001), 'respect reduced motion for the event and controls')
+  }
+  console.log('PASS ' + (phone ? 'touch, reduced motion' : 'mouse') + ': 15-minute card, popover, status, checklist edit and tick, copy and delete')
+}
+
+async function drag(page, locator, dx, dy) {
+  await locator.scrollIntoViewIfNeeded()
+  const box = await locator.boundingBox()
+  const x = box.x + box.width / 2, y = box.y + box.height / 2
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + dx, y + dy, { steps: 8 })
+  await page.mouse.up()
+}
+
+async function verifyDrag(page) {
+  const event = card(page, 'Дизайн-ревью')
+  const dayWidth = (await page.locator('.cal__col').first().boundingBox()).width
+  const hourHeight = (await page.locator('.cal__hour').first().boundingBox()).height
+  // The fixture uses UTC in Chromium. Drag persistence writes local ISO strings without a suffix.
+  const instant = value => Date.parse(value.endsWith('Z') ? value : value + 'Z')
+  const before = await savedEvent(page, 'meeting')
+  await drag(page, event.locator('.cal-event__body'), dayWidth, hourHeight / 2)
+  const moved = await savedEvent(page, 'meeting')
+  const delta = (24 * 60 + 30) * 60000
+  assert.equal(instant(moved.start) - instant(before.start), delta)
+  assert.equal(instant(moved.end) - instant(before.end), delta)
+  await drag(page, event.locator('.cal-event__resize--bottom'), 0, hourHeight / 2)
+  const longer = await savedEvent(page, 'meeting')
+  assert.equal(instant(longer.end) - instant(moved.end), 30 * 60000)
+  await drag(page, event.locator('.cal-event__resize--top'), 0, -hourHeight / 4)
+  const earlier = await savedEvent(page, 'meeting')
+  assert.equal(instant(earlier.start) - instant(longer.start), -15 * 60000)
+  assert.equal(earlier.end, longer.end)
+  console.log('PASS drag across columns and time, start and end handles, exact persisted times')
+}
+
+async function run() {
+  const browser = await chromium.launch({ executablePath: process.env.SPUTNIK_CHROMIUM_EXECUTABLE })
+  try {
+    for (const phone of [true, false]) {
+      const page = await openDevice(browser, phone)
+      await visual(page, phone)
+      await verifyControls(page, phone)
+      if (!phone) await verifyDrag(page)
+      await verifyCascade(page, phone)
+      await page.context().close()
+    }
+  } finally { await browser.close() }
+}
+run().catch(error => { console.error(error); process.exitCode = 1 })

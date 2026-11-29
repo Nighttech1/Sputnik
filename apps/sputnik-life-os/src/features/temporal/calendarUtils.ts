@@ -168,35 +168,48 @@ export type ResolvedTaskRefs = {
   missing: boolean
 }
 
-function findTaskChain(
-  ev: CalendarEvent,
-  spheres: Sphere[],
-): {
-  sphere: Sphere
+type TaskBranch = {
+  monthKey: string
   goal: Goal
-  week: WeekBlock
-  day: DayTask
-  year: number
-} | null {
-  if (ev.kind !== 'task' || !ev.sphereId) return null
-  const sphere = spheres.find((s) => s.id === ev.sphereId)
-  if (!sphere) return null
+  week?: WeekBlock
+  day?: DayTask
+}
 
-  for (const [mk, month] of Object.entries(sphere.months ?? {})) {
-    for (const g of month.goals ?? []) {
-      if (ev.monthlyGoalId && g.id !== ev.monthlyGoalId) continue
-      for (const w of g.weeks ?? []) {
-        if (ev.weekId && w.id !== ev.weekId) continue
-        for (const d of w.days ?? []) {
-          if (ev.dayTaskId ? d.id === ev.dayTaskId : d.text === ev.title) {
-            const year = Number(mk.slice(0, 4)) || new Date().getFullYear()
-            return { sphere, goal: g, week: w, day: d, year }
+/** Legacy records lack the goal month. Prefer an exact branch in the slot month,
+ * otherwise use only a unique match at the most specific known level. */
+export function resolveTaskBranch(ev: CalendarEvent, spheres: Sphere[]): TaskBranch | undefined {
+  if (ev.kind !== 'task' || !ev.sphereId) return
+  const sphere = spheres.find(s => s.id === ev.sphereId)
+  if (!sphere) return
+  const months = sphere.months ?? {}
+  const slotMonth = viewMonthKey(new Date(ev.start))
+  const monthsToCheck = ev.goalMonthKey ? [ev.goalMonthKey] : Object.keys(months)
+  const matchedGoals: TaskBranch[] = []
+  const matchedWeeks: TaskBranch[] = []
+  const matchedDays: TaskBranch[] = []
+  for (const monthKey of monthsToCheck) {
+    for (const goal of months[monthKey]?.goals ?? []) {
+      if (ev.yearlyGoalId && ev.yearlyGoalId !== goal.yearlyGoalId) continue
+      if (ev.monthlyGoalId && ev.monthlyGoalId !== goal.id) continue
+      if (ev.monthlyGoalId) matchedGoals.push({ monthKey, goal })
+      for (const week of goal.weeks ?? []) {
+        if (ev.weekId && ev.weekId !== week.id) continue
+        if (ev.weekId) matchedWeeks.push({ monthKey, goal, week })
+        for (const day of week.days ?? []) {
+          if (ev.dayTaskId ? day.id === ev.dayTaskId : day.text === ev.title) {
+            matchedDays.push({ monthKey, goal, week, day })
           }
         }
       }
     }
   }
-  return null
+  for (const matches of [matchedDays, matchedWeeks, matchedGoals]) {
+    if (!matches.length) continue
+    if (matches.length === 1) return matches[0]
+    const inSlotMonth = matches.filter(branch => branch.monthKey === slotMonth)
+    if (inSlotMonth.length === 1) return inSlotMonth[0]
+    // Ambiguous descendants may still have a single identifiable parent.
+  }
 }
 
 /** Plain-text lines from checklist for grid / hover fallback. */
@@ -233,80 +246,22 @@ export function resolveTaskHover(ev: CalendarEvent, spheres: Sphere[]): Resolved
   const sphere = spheres.find((s) => s.id === ev.sphereId)
   if (!sphere) return fallback
 
-  const chain = findTaskChain(ev, spheres)
-  if (!chain) {
-    // Partial: still resolve sphere + monthly/yearly by ids so donuts can show
-    let goal: Goal | undefined
-    let week: WeekBlock | undefined
-    let year = new Date().getFullYear()
-    for (const [mk, month] of Object.entries(sphere.months ?? {})) {
-      for (const g of month.goals ?? []) {
-        if (ev.monthlyGoalId && g.id === ev.monthlyGoalId) {
-          goal = g
-          year = Number(mk.slice(0, 4)) || year
-          week = (g.weeks ?? []).find((w) => w.id === ev.weekId) ?? g.weeks?.[0]
-          break
-        }
-      }
-      if (goal) break
-    }
-    let yearlyText = ''
-    if (goal?.yearlyGoalId) {
-      for (const list of Object.values(sphere.yearlyGoalsArray ?? {})) {
-        const hit = (list ?? []).find((y) => y.id === goal!.yearlyGoalId)
-        if (hit) {
-          yearlyText = hit.text
-          break
-        }
-      }
-    }
-    return {
-      ...fallback,
-      dayText: ev.title,
-      weekLabel: week?.label ?? '',
-      weekProgress: week?.progress ?? 0,
-      monthText: goal?.text ?? '',
-      monthProgress: goal ? rolledProgress(goal) : 0,
-      yearlyText,
-      yearlyProgress: goal
-        ? yearlyProgressFromMonths(sphere, year, goal.yearlyGoalId)
-        : 0,
-      sphereName: sphere.name,
-      sphereImage: sphere.image,
-      missing: false,
-    }
-  }
-
-  const { goal, week, day, year } = chain
-  const yearlyList = sphere.yearlyGoalsArray[String(year)] ?? []
-  let yearlyText = ''
-  for (const list of Object.values(sphere.yearlyGoalsArray ?? {})) {
-    const hit = (list ?? []).find((y) => y.id === goal.yearlyGoalId)
-    if (hit) {
-      yearlyText = hit.text
-      break
-    }
-  }
-  if (!yearlyText) {
-    yearlyText = yearlyList.find((y) => y.id === goal.yearlyGoalId)?.text ?? ''
-  }
-
+  const branch = resolveTaskBranch(ev, spheres)
+  const year = (branch?.monthKey ?? ev.goalMonthKey ?? viewMonthKey(new Date(ev.start))).slice(0, 4)
+  const annualId = branch?.goal.yearlyGoalId ?? ev.yearlyGoalId
+  const annual = sphere.yearlyGoalsArray?.[year]?.find(goal => goal.id === annualId)
   return {
-    dayText: day.text,
-    dayDescription:
-      checklistToDescription(ev.checklist) ||
-      ev.description ||
-      day.description ||
-      '',
-    weekLabel: week.label,
-    weekProgress: week.progress ?? 0,
-    monthText: goal.text,
-    monthProgress: rolledProgress(goal),
-    yearlyText,
-    yearlyProgress: yearlyProgressFromMonths(sphere, year, goal.yearlyGoalId),
+    ...fallback,
+    dayText: branch?.day?.text ?? fallback.dayText,
+    dayDescription: fallback.dayDescription || branch?.day?.description || '',
+    weekLabel: branch?.week?.label ?? '',
+    weekProgress: branch?.week?.progress ?? 0,
+    monthText: branch?.goal.text ?? '',
+    monthProgress: branch ? rolledProgress(branch.goal) : 0,
+    yearlyText: annual?.text ?? '',
+    yearlyProgress: annual ? yearlyProgressFromMonths(sphere, Number(year), annual.id) : 0,
     sphereName: sphere.name,
     sphereImage: sphere.image,
-    sphereId: sphere.id,
     missing: false,
   }
 }
@@ -317,8 +272,8 @@ export function resolveEventDescription(ev: CalendarEvent, spheres: Sphere[]): s
   if (fromChecklist) return fromChecklist
   if (ev.description?.trim()) return ev.description.trim()
   if (ev.kind !== 'task') return ''
-  const chain = findTaskChain(ev, spheres)
-  return chain?.day.description?.trim() ?? ''
+  const branch = resolveTaskBranch(ev, spheres)
+  return branch?.day?.description?.trim() ?? ''
 }
 
 export function sphereColorFor(
@@ -345,25 +300,62 @@ export type DayTaskOption = {
   dayTaskId: string
 }
 
-export function collectDayTasks(spheres: Sphere[]): DayTaskOption[] {
+export function schedulingPeriod(date: Date) {
+  const day = toLocalIso(date).slice(0, 10)
+  return {
+    day,
+    month: day.slice(0, 7),
+    year: day.slice(0, 4),
+    monday: toLocalIso(startOfWeek(date)).slice(0, 10),
+  }
+}
+
+export type SchedulingPeriod = ReturnType<typeof schedulingPeriod>
+
+export function schedulingGoals(sphere: Sphere, period: SchedulingPeriod) {
+  const annual = sphere.yearlyGoalsArray?.[period.year] ?? []
+  const parentIds = new Set(annual.map(goal => goal.id))
+  const monthly = (sphere.months?.[period.month]?.goals ?? []).filter(goal => parentIds.has(goal.yearlyGoalId))
+  return { annual, monthly }
+}
+
+function validIsoDay(value: string) {
+  const date = new Date(value + 'T00:00:00Z')
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value ? date : undefined
+}
+
+export function schedulingWeeks(goal: Goal, period: SchedulingPeriod) {
+  return goal.weeks.filter(week => {
+    // Director plans prefix a week label with its Monday. Other labels are free text.
+    const prefix = /^(\d{4}-\d{2}-\d{2})(?=$|[\s:–—-])/.exec(week.label)?.[1]
+    return !prefix || prefix === period.monday || validIsoDay(prefix)?.getUTCDay() !== 1
+  })
+}
+
+export function schedulingDays(week: WeekBlock, period: SchedulingPeriod) {
+  return week.days.filter(day => {
+    if (!day.text?.trim()) return false
+    const assigned = typeof day.date === 'string' && /^(\d{4}-\d{2}-\d{2})(?=$|[T ])/.exec(day.date)?.[1]
+    return !assigned || assigned === period.day || !validIsoDay(assigned)
+  })
+}
+
+export function collectDayTasks(spheres: Sphere[], period: SchedulingPeriod): DayTaskOption[] {
   const out: DayTaskOption[] = []
   for (const s of spheres) {
-    for (const month of Object.values(s.months ?? {})) {
-      for (const g of month.goals ?? []) {
-        for (const w of g.weeks ?? []) {
-          for (const d of w.days ?? []) {
-            if (!d.text?.trim()) continue
-            out.push({
-              key: `${s.id}:${g.id}:${w.id}:${d.id}`,
-              text: d.text,
-              description: d.description,
-              sphereId: s.id,
-              yearlyGoalId: g.yearlyGoalId,
-              monthlyGoalId: g.id,
-              weekId: w.id,
-              dayTaskId: d.id,
-            })
-          }
+    for (const g of schedulingGoals(s, period).monthly) {
+      for (const w of schedulingWeeks(g, period)) {
+        for (const d of schedulingDays(w, period)) {
+          out.push({
+            key: `${s.id}:${g.yearlyGoalId}:${g.id}:${w.id}:${d.id}`,
+            text: d.text,
+            description: d.description,
+            sphereId: s.id,
+            yearlyGoalId: g.yearlyGoalId,
+            monthlyGoalId: g.id,
+            weekId: w.id,
+            dayTaskId: d.id,
+          })
         }
       }
     }
@@ -385,22 +377,20 @@ export function appendDayTaskToWeek(spheres: Sphere[], target: WeekTarget, day: 
   const month = sphere?.months[target.monthKey]
   const goal = month?.goals.find(g => g.id === target.monthlyGoalId && g.yearlyGoalId === target.yearlyGoalId)
   const week = goal?.weeks.find(w => w.id === target.weekId)
-  if (!sphere || !month || !goal || !week) return null
+  const year = target.monthKey.slice(0, 4)
+  const annual = sphere?.yearlyGoalsArray?.[year]
+  if (!sphere || !month || !goal || !week || !annual?.some(g => g.id === target.yearlyGoalId)) return null
   if (week.days.some(d => d.id === day.id)) return spheres
 
   const days = [...week.days, day]
   const nextWeek = {...week, days, progress: Math.round(days.filter(d=>d.done).length * 100 / days.length)}
-  const nextGoal = {...goal, weeks: goal.weeks.map(w=>w.id === week.id ? nextWeek : w)}
+  const nextGoal = {...goal, weeks: goal.weeks.map(w=>w === week ? nextWeek : w)}
   nextGoal.progress = rolledProgress(nextGoal)
-  const nextMonth = {...month, goals: month.goals.map(g=>g.id === goal.id ? nextGoal : g)}
+  const nextMonth = {...month, goals: month.goals.map(g=>g === goal ? nextGoal : g)}
   const next = {...sphere, months: {...sphere.months, [target.monthKey]: nextMonth}}
-  const year = target.monthKey.slice(0,4)
-  const annual = sphere.yearlyGoalsArray[year]
-  if (annual) {
-    const progress = yearlyProgressFromMonths(next, Number(year), target.yearlyGoalId)
-    next.yearlyGoalsArray = {...sphere.yearlyGoalsArray, [year]: annual.map(g =>
-      g.id === target.yearlyGoalId ? {...g, progress} : g)}
-  }
+  const progress = yearlyProgressFromMonths(next, Number(year), target.yearlyGoalId)
+  next.yearlyGoalsArray = {...sphere.yearlyGoalsArray, [year]: annual.map(g =>
+    g.id === target.yearlyGoalId ? {...g, progress} : g)}
   return spheres.map(s=>s.id === sphere.id ? next : s)
 }
 

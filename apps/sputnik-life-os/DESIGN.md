@@ -59,3 +59,9 @@ Sci-fi HUD cockpit for life goals. Dark navy glass + neon cyan/emerald. Not SaaS
 - No Inter/Roboto as sole voice
 - No generic card stack shadows
 - No ease-in entrances
+
+## Temporal event cards
+
+The title is the first thing a reader should be able to find in a busy week. Use a dark surface with a narrow category accent, legible tabular time, and distinct focus, selection and completion states. Inspect both a 15-minute slot and a long event. Keep the time grid fixed during hover, selection and drag. Test both resize handles, all card actions and the detail popover against the same synthetic schedule on desktop and phone. Verify that reduced motion retains every interaction.
+
+Reference examples for the frontend and QA team: [Calendar with Event List](https://21st.dev/@clevision/components/calendar-1/calendar-with-event-list), [Motion hover](https://motion.dev/docs/react-hover-animation), [reduced motion](https://motion.dev/docs/react-use-reduced-motion).
