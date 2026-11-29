@@ -34,6 +34,15 @@ jobs:
           npm ci
           npm run build
           test -s dist/index.html
+          node --input-type=module <<'JS'
+          import { createServer } from 'vite'
+          const app = await createServer({ server: { middlewareMode: true, hmr: false }, appType: 'custom' })
+          try {
+            await app.ssrLoadModule('/src/lib/__checks__/calendar-task-branch.check.ts')
+          } finally {
+            await app.close()
+          }
+          JS
           if grep -Eq 'localhost:3099|127\.0\.0\.1:3099' dist/assets/*.js; then
             exit 1
           fi

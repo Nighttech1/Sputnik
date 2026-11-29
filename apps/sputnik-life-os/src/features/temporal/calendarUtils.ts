@@ -183,7 +183,9 @@ export function resolveTaskBranch(ev: CalendarEvent, spheres: Sphere[]): TaskBra
   if (!sphere) return
   const months = sphere.months ?? {}
   const slotMonth = viewMonthKey(new Date(ev.start))
-  const monthsToCheck = ev.goalMonthKey ? [ev.goalMonthKey] : Object.keys(months)
+  const monthsToCheck = ev.goalMonthKey
+    ? [ev.goalMonthKey]
+    : [slotMonth, ...Object.keys(months).filter(month => month !== slotMonth)]
   const matchedGoals: TaskBranch[] = []
   const matchedWeeks: TaskBranch[] = []
   const matchedDays: TaskBranch[] = []
@@ -202,6 +204,7 @@ export function resolveTaskBranch(ev: CalendarEvent, spheres: Sphere[]): TaskBra
         }
       }
     }
+    if (monthKey === slotMonth && matchedDays.length === 1) return matchedDays[0]
   }
   for (const matches of [matchedDays, matchedWeeks, matchedGoals]) {
     if (!matches.length) continue
