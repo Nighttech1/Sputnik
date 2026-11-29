@@ -283,7 +283,7 @@ async function verifyControls(page, phone) {
 }
 
 async function drag(page, locator, dx, dy) {
-  await locator.scrollIntoViewIfNeeded()
+  await locator.hover()
   const box = await locator.boundingBox()
   const x = box.x + box.width / 2, y = box.y + box.height / 2
   await page.mouse.move(x, y)

@@ -69,6 +69,8 @@ type DragState = {
   durationMs: number
   dayIndex: number
   moved: boolean
+  lastX: number
+  lastY: number
 }
 
 const STATUS_LABELS: Record<CalendarEventStatus, string> = {
@@ -375,7 +377,7 @@ export function TemporalPage() {
   }
 
   const applyDragLive = useCallback(
-    (clientX: number, clientY: number) => {
+    (clientX: number, clientY: number, commit = false) => {
       const drag = dragRef.current
       if (!drag) return
       const col = colsRef.current?.querySelector('.cal__col') as HTMLElement | null
@@ -434,24 +436,25 @@ export function TemporalPage() {
         }
       }
 
+      drag.lastX = clientX
+      drag.lastY = clientY
       const dx = Math.abs(clientX - drag.originClientX)
       const dy = Math.abs(clientY - drag.originClientY)
       if (dx > 3 || dy > 3) drag.moved = true
 
       const startIso = toLocalIso(nextStart)
       const endIso = toLocalIso(nextEnd)
-      setEvents((prev) =>
-        prev.map((ev) =>
-          ev.id === drag.eventId ? {
-            ...ev,
-            ...(drag.goalMonthKey ? { goalMonthKey: drag.goalMonthKey } : {}),
-            start: startIso,
-            end: endIso,
-          } : ev,
-        ),
-      )
+      const next = eventsRef.current.map(ev => ev.id === drag.eventId ? {
+        ...ev,
+        ...(drag.goalMonthKey ? { goalMonthKey: drag.goalMonthKey } : {}),
+        start: startIso,
+        end: endIso,
+        ...(commit ? { updatedAt: new Date().toISOString() } : {}),
+      } : ev)
+      if (commit) persist(next)
+      else setEvents(next)
     },
-    [days],
+    [days, persist],
   )
 
   useEffect(() => {
@@ -464,19 +467,13 @@ export function TemporalPage() {
     const onUp = (e: PointerEvent) => {
       const drag = dragRef.current
       if (!drag || e.pointerId !== drag.pointerId) return
-      if (drag.moved) {
+      const x = e.type === 'pointercancel' ? drag.lastX : e.clientX
+      const y = e.type === 'pointercancel' ? drag.lastY : e.clientY
+      if (drag.moved || Math.abs(x - drag.originClientX) > 3 || Math.abs(y - drag.originClientY) > 3) {
         skipNextClickRef.current = true
         setHover(null)
-        // Persist final positions (eventsRef may lag one frame — read from state via save)
-        setEvents((prev) => {
-          const stamped = prev.map((ev) =>
-            ev.id === drag.eventId
-              ? { ...ev, updatedAt: new Date().toISOString() }
-              : ev,
-          )
-          saveJson(KEYS.calendarEvents, stamped)
-          return stamped
-        })
+        // Pointerup can arrive before React renders the last pointermove.
+        applyDragLive(x, y, true)
       }
       dragRef.current = null
       document.body.classList.remove('cal-dragging')
@@ -508,6 +505,8 @@ export function TemporalPage() {
       eventId: ev.id,
       pointerId: e.pointerId,
       originClientY: e.clientY,
+      lastX: e.clientX,
+      lastY: e.clientY,
       originClientX: e.clientX,
       originStart: start,
       goalMonthKey: ev.goalMonthKey ?? resolveTaskBranch(ev, spheres)?.monthKey,
