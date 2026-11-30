@@ -31,7 +31,8 @@ function fixture() {
   }, months: {
     '2025-11': { goals: [monthGoal('design', 'launch', 'Архивный релиз', 'Обзор старого прототипа')] },
     '2026-11': { goals: [first, monthGoal('study', 'research', 'Интервью', 'Обзор интервью'),
-      monthGoal('orphan', 'archive', 'Цель из старого года', 'Обзор устаревшей цели')] },
+      monthGoal('orphan', 'archive', 'Цель из старого года', 'Обзор устаревшей цели'),
+      monthGoal('orphan', 'removed', 'Цель без родителя', 'Уточнить смету')] },
     '2026-12': { goals: [monthGoal('dec', 'launch', 'Декабрьский релиз', 'Обзор декабря')] },
     '2026-10': { goals: [monthGoal('oct', 'launch', 'Октябрьский релиз', 'Обзор октября')] },
   } }
@@ -43,7 +44,15 @@ function fixture() {
   const task = { kind: 'task', sphereId: 'studio', yearlyGoalId: 'launch', monthlyGoalId: 'design', weekId: 'w-design', dayTaskId: 'd-design' }
   const home = { id: 'home', name: 'Дом', yearlyGoalsArray: { 2026: [{ id: 'budget', text: 'Бюджет' }] },
     months: { '2026-11': { goals: [monthGoal('expenses', 'budget', 'Расходы', 'Обзор расходов')] } } }
-  return { spheres: [sphere, home], habits: [{ id: 'walk', name: 'Прогулка' }], dreams: [], milestones: {}, syncRevision: 1, calendar_events: [
+  const research = { id: 'lab', name: 'Лаборатория', yearlyGoalsArray: {
+    2026: Array.from({length: 36}, (_, i) => ({id:'annual-' + (i + 1), text:'Программа ' + (i + 1)})),
+  }, months: { '2026-11': { goals: Array.from({length: 60}, (_, i) =>
+    monthGoal('g' + (i + 1), 'annual-36', 'Ноябрьский этап ' + (i + 1), 'Материал ' + (i + 1))) } } }
+  const independent = { id: 'solo', name: 'Личные записи', yearlyGoalsArray: {}, months: {
+    '2026-11': {goals: [monthGoal('empty', '', 'Мои заметки', 'Собрать заметки'),
+      monthGoal('missing', undefined, 'Мои встречи', 'Назначить встречу')]},
+  } }
+  return { spheres: [sphere, home, research, independent], habits: [{ id: 'walk', name: 'Прогулка' }], dreams: [], milestones: {}, syncRevision: 1, calendar_events: [
     entry('morning', 'План дня', 23, '06:15', 45),
     entry('reading', 'Чтение', 24, '06:45', 45, { kind: 'habit', habitId: 'read' }),
     entry('notes', 'Заметки', 25, '06:00', 30, { ...task }),
@@ -97,10 +106,10 @@ async function verifyCascade(page, phone) {
     assert.deepEqual((await choices.allTextContents()).sort(), titles.sort())
     await search.fill('')
   }
-  await expectSearch(currentDay, 'Обзор отзывов', 'Обзор интервью', 'Обзор расходов')
+  await expectSearch(currentDay, 'Обзор отзывов', 'Обзор интервью', 'Обзор расходов', 'Обзор устаревшей цели')
   await choose(option('sphere', 'Студия'))
-  assert.equal(await level('yearly').getByRole('button').count(), 2)
-  await expectSearch(currentDay, 'Обзор отзывов', 'Обзор интервью')
+  assert.equal(await level('yearly').getByRole('button').count(), 3)
+  await expectSearch(currentDay, 'Обзор отзывов', 'Обзор интервью', 'Обзор устаревшей цели')
   await choose(option('yearly', 'Запуск продукта'))
   assert.equal(await level('monthly').getByRole('button').count(), 1)
   await expectSearch(currentDay, 'Обзор отзывов')
@@ -141,6 +150,125 @@ async function verifyCascade(page, phone) {
   await expectSearch('Обзор декабря')
   await page.keyboard.press('Escape')
   console.log('PASS ' + (phone ? 'touch' : 'hover') + ' cascade, dated/undated tasks, parent-scoped search, linked creation after reload, next month')
+}
+
+async function scrollToLast(page, panel, last, phone) {
+  // Locate the destination without calling a Playwright action that scrolls it into view.
+  const reached = () => last.evaluate(el => {
+    const parent = el.closest('[data-task-level]') || el.closest('.cal-dialog__list')
+    const item = el.getBoundingClientRect(), clip = parent.getBoundingClientRect()
+    return item.top >= clip.top && item.bottom <= clip.bottom + 1
+  })
+  assert.equal(await reached(), false, 'last item starts below the viewport')
+  const session = phone ? await page.context().newCDPSession(page) : null
+  try {
+    for (let i = 0; i < 32 && !await reached(); i++) {
+      const {x, y, width, height} = await panel.boundingBox()
+      const middle = Math.round(x + width * 0.5)
+      if (session) {
+        const bottom = y + height * 0.84, distance = height * 0.62
+        await session.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[{x:middle, y:bottom}]})
+        for (let step = 1; step <= 6; step++) {
+          await session.send('Input.dispatchTouchEvent', {type:'touchMove', touchPoints:[{x:middle, y:bottom - distance * step / 6}]})
+        }
+        await session.send('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]})
+      } else {
+        await page.mouse.move(middle, y + height * 0.65)
+        await page.mouse.wheel(0, Math.round(height * 0.9))
+      }
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    }
+  } finally { if (session) await session.detach() }
+  assert(await reached(), 'last item is fully reachable by native ' + (phone ? 'touch' : 'wheel') + ' scrolling')
+}
+
+async function verifyAllGoals(page, phone) {
+  const choose = el => phone ? el.tap() : el.hover()
+  const level = name => page.locator('[data-task-level="' + name + '"]')
+  const item = (name, label) => level(name).getByRole('button', {name:new RegExp('^' + label + '(?:$|\\s|›)')})
+  const search = page.getByPlaceholder('Поиск дневной задачи…')
+  const results = page.locator('.cal-dialog__list')
+  const open = () => page.getByRole('button', {name:'Создать', exact:true}).click()
+  const clear = () => page.getByRole('dialog', {name:'Создать событие'}).getByRole('button', {name:'Закрыть'}).click()
+  async function link(title, sphereId, yearlyGoalId, monthlyGoalId) {
+    await card(page, title).waitFor()
+    const {event, month, day} = await page.evaluate(title => {
+      const event = JSON.parse(localStorage.getItem('sputnik.calendarEvents')).find(e => e.title === title)
+      const sphere = JSON.parse(localStorage.getItem('sputnik.spheres')).find(s => s.id === event.sphereId)
+      const month = sphere.months[event.goalMonthKey].goals.find(g => g.id === event.monthlyGoalId && (g.yearlyGoalId || '') === (event.yearlyGoalId || ''))
+      const week = month.weeks.find(w => w.id === event.weekId)
+      return {event, month, day:week.days.find(d => d.id === event.dayTaskId)}
+    }, title)
+    assert.deepEqual([event.sphereId, event.yearlyGoalId || '', event.goalMonthKey, event.monthlyGoalId, event.weekId],
+      [sphereId, yearlyGoalId, '2026-11', monthlyGoalId, 'w-' + monthlyGoalId])
+    assert.equal(month.yearlyGoalId || '', yearlyGoalId, 'original monthly parent was preserved')
+    assert.equal(day.text, title, 'calendar slot resolves to its actual daily task')
+    return day
+  }
+  await page.getByRole('button', {name:'Сегодня', exact:true}).click()
+  await open()
+  await choose(item('sphere', 'Лаборатория'))
+  for (const [name, label, count] of [['yearly','Программа 36',36], ['monthly','Ноябрьский этап 60',60]]) {
+    assert.equal(await level(name).getByRole('button').count(), count)
+    const last = item(name, label)
+    await scrollToLast(page, level(name), last, phone)
+    await choose(last)
+  }
+  await choose(item('week', 'Спринт g60'))
+  await item('day', 'Материал 60').waitFor()
+  await clear()
+  await open()
+  await search.fill('Материал')
+  assert.equal(await results.getByRole('button').count(), 60, 'matching results after the first 40 remain selectable')
+  await scrollToLast(page, results, results.getByRole('button', {name:'Материал 60', exact:true}), phone)
+  await results.getByRole('button', {name:'Материал 60', exact:true}).click()
+  await link('Материал 60', 'lab', 'annual-36', 'g60')
+
+  await open()
+  await choose(item('sphere', 'Студия'))
+  await choose(item('yearly', 'Без годовой цели'))
+  assert.equal(await level('monthly').getByRole('button').count(), 2)
+  await item('monthly', 'Цель из старого года').waitFor()
+  await search.fill('Обзор')
+  assert.deepEqual(await results.getByRole('button').allTextContents(), ['Обзор устаревшей цели'])
+  await results.getByRole('button').click()
+  await link('Обзор устаревшей цели', 'studio', 'archive', 'orphan')
+
+  await open()
+  await choose(item('sphere', 'Студия'))
+  await choose(item('yearly', 'Без годовой цели'))
+  await choose(item('monthly', 'Цель без родителя'))
+  await choose(item('week', 'Спринт orphan'))
+  await item('day', 'Уточнить смету').click()
+  await link('Уточнить смету', 'studio', 'removed', 'orphan')
+
+  await open()
+  await search.fill('Собрать заметки')
+  await results.getByRole('button', {name:'Собрать заметки', exact:true}).click()
+  await link('Собрать заметки', 'solo', '', 'empty')
+  await open()
+  await choose(item('sphere', 'Личные записи'))
+  assert.equal(await level('yearly').getByRole('button').count(), 1)
+  await choose(item('yearly', 'Без годовой цели'))
+  const monthlyLabels = await level('monthly').locator('.task-cascade__option > span:first-child')
+    .evaluateAll(nodes => nodes.map(el => el.firstChild.textContent))
+  await choose(item('monthly', 'Мои встречи'))
+  await choose(item('week', 'Спринт missing'))
+  await item('day', 'Создать новую').click()
+  const form = page.getByRole('form', {name:'Новая дневная задача'})
+  const newTitle = 'Встреча из календаря'
+  await form.getByLabel('Название').fill(newTitle)
+  await form.getByRole('button', {name:'Создать', exact:true}).click()
+  assert.equal((await link(newTitle, 'solo', '', 'missing')).date, '2026-11-25')
+  await page.waitForFunction(() => !localStorage.getItem('sputnik.syncDirty'))
+  await page.goto(web + '/')
+  await page.getByRole('button', {name:/Личные записи/}).click()
+  const board = page.getByRole('dialog', {name:'Sphere objectives'})
+  assert.match(await board.innerText(), /NOVEMBER 2026/)
+  const objectiveLabels = await board.locator('.goal-col__title-input').evaluateAll(nodes => nodes.map(el => el.value))
+  assert.deepEqual(objectiveLabels.sort(), monthlyLabels.sort(), 'Objectives and Temporal expose the same month')
+  assert(await board.locator('.day-item__text').evaluateAll((nodes, title) => nodes.some(el => el.value === title), newTitle))
+  console.log('PASS ' + (phone ? 'touch' : 'wheel') + ': 36 yearly and 60 monthly goals, all search results, orphan parents, matching Objectives')
 }
 
 async function visual(page, phone) {
@@ -323,6 +451,7 @@ async function run() {
       await verifyControls(page, phone)
       if (!phone) await verifyDrag(page)
       await verifyCascade(page, phone)
+      await verifyAllGoals(page, phone)
       await page.context().close()
     }
   } finally { await browser.close() }

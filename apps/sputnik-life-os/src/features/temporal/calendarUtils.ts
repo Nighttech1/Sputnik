@@ -189,9 +189,10 @@ export function resolveTaskBranch(ev: CalendarEvent, spheres: Sphere[]): TaskBra
   const matchedGoals: TaskBranch[] = []
   const matchedWeeks: TaskBranch[] = []
   const matchedDays: TaskBranch[] = []
+  const hasParentLink = Boolean(ev.yearlyGoalId) || (Boolean(ev.goalMonthKey) && ev.yearlyGoalId === '')
   for (const monthKey of monthsToCheck) {
     for (const goal of months[monthKey]?.goals ?? []) {
-      if (ev.yearlyGoalId && ev.yearlyGoalId !== goal.yearlyGoalId) continue
+      if (hasParentLink && ev.yearlyGoalId !== (goal.yearlyGoalId ?? '')) continue
       if (ev.monthlyGoalId && ev.monthlyGoalId !== goal.id) continue
       if (ev.monthlyGoalId) matchedGoals.push({ monthKey, goal })
       for (const week of goal.weeks ?? []) {
@@ -292,15 +293,21 @@ export function sphereColorFor(
   return DEFAULT_SPHERE_PALETTE[idx]!
 }
 
-export type DayTaskOption = {
-  key: string
-  text: string
-  description?: string
+export type WeekTarget = {
   sphereId: string
   yearlyGoalId: string
+  monthKey: string
   monthlyGoalId: string
   weekId: string
+  annualKey: string
+}
+
+export type DayTaskOption = WeekTarget & {
+  key: string
+  monthlyKey: string
   dayTaskId: string
+  text: string
+  description?: string
 }
 
 export function schedulingPeriod(date: Date) {
@@ -316,9 +323,20 @@ export function schedulingPeriod(date: Date) {
 export type SchedulingPeriod = ReturnType<typeof schedulingPeriod>
 
 export function schedulingGoals(sphere: Sphere, period: SchedulingPeriod) {
-  const annual = sphere.yearlyGoalsArray?.[period.year] ?? []
-  const parentIds = new Set(annual.map(goal => goal.id))
-  const monthly = (sphere.months?.[period.month]?.goals ?? []).filter(goal => parentIds.has(goal.yearlyGoalId))
+  const yearly = sphere.yearlyGoalsArray?.[period.year] ?? []
+  const parentIds = new Set(yearly.map(goal => goal.id))
+  const annual = yearly.map(goal => ({ key: 'annual:' + goal.id, label: goal.text, detail: period.year }))
+  const monthly = (sphere.months?.[period.month]?.goals ?? []).map(goal => {
+    const parent = goal.yearlyGoalId ?? ''
+    return {
+      key: JSON.stringify([parent, goal.id]),
+      annualKey: parent && parentIds.has(parent) ? 'annual:' + parent : 'unlinked',
+      goal,
+    }
+  })
+  if (monthly.some(item => item.annualKey === 'unlinked')) {
+    annual.push({ key: 'unlinked', label: 'Без годовой цели', detail: '' })
+  }
   return { annual, monthly }
 }
 
@@ -328,7 +346,7 @@ function validIsoDay(value: string) {
 }
 
 export function schedulingWeeks(goal: Goal, period: SchedulingPeriod) {
-  return goal.weeks.filter(week => {
+  return (goal.weeks ?? []).filter(week => {
     // Director plans prefix a week label with its Monday. Other labels are free text.
     const prefix = /^(\d{4}-\d{2}-\d{2})(?=$|[\s:–—-])/.exec(week.label)?.[1]
     return !prefix || prefix === period.monday || validIsoDay(prefix)?.getUTCDay() !== 1
@@ -336,7 +354,7 @@ export function schedulingWeeks(goal: Goal, period: SchedulingPeriod) {
 }
 
 export function schedulingDays(week: WeekBlock, period: SchedulingPeriod) {
-  return week.days.filter(day => {
+  return (week.days ?? []).filter(day => {
     if (!day.text?.trim()) return false
     const assigned = typeof day.date === 'string' && /^(\d{4}-\d{2}-\d{2})(?=$|[T ])/.exec(day.date)?.[1]
     return !assigned || assigned === period.day || !validIsoDay(assigned)
@@ -346,16 +364,17 @@ export function schedulingDays(week: WeekBlock, period: SchedulingPeriod) {
 export function collectDayTasks(spheres: Sphere[], period: SchedulingPeriod): DayTaskOption[] {
   const out: DayTaskOption[] = []
   for (const s of spheres) {
-    for (const g of schedulingGoals(s, period).monthly) {
-      for (const w of schedulingWeeks(g, period)) {
+    for (const {key: monthlyKey, annualKey, goal} of schedulingGoals(s, period).monthly) {
+      for (const w of schedulingWeeks(goal, period)) {
         for (const d of schedulingDays(w, period)) {
           out.push({
-            key: `${s.id}:${g.yearlyGoalId}:${g.id}:${w.id}:${d.id}`,
+            key: JSON.stringify([s.id, monthlyKey, w.id, d.id]),
+            monthlyKey, annualKey, monthKey: period.month,
             text: d.text,
             description: d.description,
             sphereId: s.id,
-            yearlyGoalId: g.yearlyGoalId,
-            monthlyGoalId: g.id,
+            yearlyGoalId: goal.yearlyGoalId ?? '',
+            monthlyGoalId: goal.id,
             weekId: w.id,
             dayTaskId: d.id,
           })
@@ -366,35 +385,41 @@ export function collectDayTasks(spheres: Sphere[], period: SchedulingPeriod): Da
   return out
 }
 
-export type WeekTarget = {
-  sphereId: string
-  yearlyGoalId: string
-  monthKey: string
-  monthlyGoalId: string
-  weekId: string
+/** Revalidate the selected branch against the latest local sync snapshot before writing. */
+export function resolveSchedulingWeek(spheres: Sphere[], target: WeekTarget, period: SchedulingPeriod) {
+  const matchingSpheres = spheres.filter(sphere => sphere.id === target.sphereId)
+  if (matchingSpheres.length !== 1 || period.month !== target.monthKey) return
+  const sphere = matchingSpheres[0]
+  const month = sphere.months?.[period.month]
+  if (!month) return
+  const matches = schedulingGoals(sphere, period).monthly.filter(item => item.annualKey === target.annualKey &&
+    item.goal.id === target.monthlyGoalId && (item.goal.yearlyGoalId ?? '') === target.yearlyGoalId)
+  if (matches.length !== 1) return
+  const goal = matches[0].goal
+  const weeks = schedulingWeeks(goal, period).filter(week => week.id === target.weekId)
+  if (weeks.length === 1) return { sphere, month, goal, week: weeks[0] }
 }
 
-/** Keep the selected month, all sibling records and their metadata intact. */
-export function appendDayTaskToWeek(spheres: Sphere[], target: WeekTarget, day: DayTask): Sphere[] | null {
-  const sphere = spheres.find(s => s.id === target.sphereId)
-  const month = sphere?.months[target.monthKey]
-  const goal = month?.goals.find(g => g.id === target.monthlyGoalId && g.yearlyGoalId === target.yearlyGoalId)
-  const week = goal?.weeks.find(w => w.id === target.weekId)
-  const year = target.monthKey.slice(0, 4)
-  const annual = sphere?.yearlyGoalsArray?.[year]
-  if (!sphere || !month || !goal || !week || !annual?.some(g => g.id === target.yearlyGoalId)) return null
-  if (week.days.some(d => d.id === day.id)) return spheres
+export function appendDayTaskToWeek(spheres: Sphere[], target: WeekTarget, day: DayTask, period: SchedulingPeriod): Sphere[] | null {
+  const branch = resolveSchedulingWeek(spheres, target, period)
+  if (!branch) return null
+  const {sphere, month, goal, week} = branch
+  const previousDays = week.days ?? []
+  if (previousDays.some(d => d.id === day.id)) return spheres
 
-  const days = [...week.days, day]
+  const days = [...previousDays, day]
   const nextWeek = {...week, days, progress: Math.round(days.filter(d=>d.done).length * 100 / days.length)}
   const nextGoal = {...goal, weeks: goal.weeks.map(w=>w === week ? nextWeek : w)}
   nextGoal.progress = rolledProgress(nextGoal)
   const nextMonth = {...month, goals: month.goals.map(g=>g === goal ? nextGoal : g)}
   const next = {...sphere, months: {...sphere.months, [target.monthKey]: nextMonth}}
-  const progress = yearlyProgressFromMonths(next, Number(year), target.yearlyGoalId)
-  next.yearlyGoalsArray = {...sphere.yearlyGoalsArray, [year]: annual.map(g =>
-    g.id === target.yearlyGoalId ? {...g, progress} : g)}
-  return spheres.map(s=>s.id === sphere.id ? next : s)
+  const annual = sphere.yearlyGoalsArray?.[period.year]
+  if (annual?.some(g => target.yearlyGoalId && g.id === target.yearlyGoalId)) {
+    const progress = yearlyProgressFromMonths(next, Number(period.year), target.yearlyGoalId)
+    next.yearlyGoalsArray = {...sphere.yearlyGoalsArray, [period.year]: annual.map(g =>
+      g.id === target.yearlyGoalId ? {...g, progress} : g)}
+  }
+  return spheres.map(s => s === sphere ? next : s)
 }
 
 export function miniMonthCells(viewDate: Date): Array<{ day: number | null; date: Date | null }> {

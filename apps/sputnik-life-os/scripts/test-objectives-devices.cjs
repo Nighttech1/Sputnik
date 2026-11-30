@@ -138,6 +138,25 @@ async function verifyLinkedCompletion({phone, pc}) {
   console.log('PASS linked task completion: live Temporal ↔ Objectives, two slots, single-section API, exact progress, one SQLite revision and reload')
 }
 
+async function verifyOpenPicker({phone, pc}) {
+  const picker = pc.page, board = phone.page
+  await picker.getByRole('button', {name:'Создать', exact:true}).click()
+  const dialog = picker.getByRole('dialog', {name:'Создать событие'})
+  await dialog.locator('[data-task-level="sphere"]').getByRole('button', {name:/Тестовая сфера/}).hover()
+  const annual = 'Годовая цель с телефона'
+  const monthly = 'Месячная цель с телефона'
+  await board.getByTitle('Добавить годовую', {exact:true}).tap()
+  await board.getByLabel('Название годовой цели').fill(annual)
+  await dialog.locator('[data-task-level="yearly"]').getByRole('button', {name:new RegExp(annual)}).hover({timeout:12000})
+  await board.getByRole('button', {name:/Месячная цель/}).filter({hasText:'Месячная цель'}).tap()
+  await board.getByLabel('Monthly goal title').fill(monthly)
+  await dialog.locator('[data-task-level="monthly"]').getByRole('button', {name:new RegExp(monthly)}).waitFor({timeout:12000})
+  const saved = (await read()).spheres[0]
+  const parent = saved.yearlyGoalsArray[year].find(g => g.text === annual)
+  assert(parent && saved.months[month].goals.some(g => g.text === monthly && g.yearlyGoalId === parent.id))
+  console.log('PASS goals created in mobile Objectives appear in the already-open desktop calendar picker via SQLite')
+}
+
 async function run() {
   assert.equal((await read()).syncRevision,0,'must use an empty isolated database')
   const res=await fetch(api,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({spheres:[sphere],settings:{planning:{'sputnik.tactical.work':legacyText}},habits:[{id:'untouched',name:'Привычка'}],calendar_events:[],baseRevision:0})})
@@ -290,6 +309,7 @@ async function run() {
     await verifyJournal({phone,pc,read})
     await verifyTemporal({phone,pc,read,web,getDays})
     await verifyLinkedCompletion({phone,pc})
+    await verifyOpenPicker({phone,pc})
     stopping=true
     console.log('PASS newest rename on both devices, reversed offline delivery, offline restart, API rename, single stored title')
   } finally { stopping=true; await browser.close() }

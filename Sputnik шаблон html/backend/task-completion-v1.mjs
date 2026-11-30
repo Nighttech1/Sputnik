@@ -35,11 +35,12 @@ function resolveSlot(event, index) {
       event.weekId, event.dayTaskId])
     return index.byPath.get(key) ?? undefined
   }
+  const hasParentLink = Boolean(event.yearlyGoalId) || (Boolean(event.goalMonthKey) && event.yearlyGoalId === '')
   let match
   for (const task of index.byDay.get(event.dayTaskId) ?? []) {
     if (event.sphereId && event.sphereId !== task.sphere.id) continue
     if (event.goalMonthKey && event.goalMonthKey !== task.monthKey) continue
-    if (event.yearlyGoalId && event.yearlyGoalId !== task.goal.yearlyGoalId) continue
+    if (hasParentLink && event.yearlyGoalId !== (task.goal.yearlyGoalId ?? '')) continue
     if (event.monthlyGoalId && event.monthlyGoalId !== task.goal.id) continue
     if (event.weekId && event.weekId !== task.week.id) continue
     if (match) return undefined

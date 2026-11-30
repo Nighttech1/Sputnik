@@ -15,6 +15,8 @@ import {
   sphereColorFor,
   toLocalIso,
   schedulingPeriod,
+  resolveSchedulingWeek,
+  schedulingDays,
 } from './calendarUtils'
 
 type Props = {
@@ -42,6 +44,7 @@ export function CreateEventDialog({
 }: Props) {
   const [kind, setKind] = useState<CalendarEventKind>(defaultKind)
   const [query, setQuery] = useState('')
+  const [taskError, setTaskError] = useState('')
   const [taskPath, setTaskPath] = useState<string[]>([])
   const [eventTitle, setEventTitle] = useState('')
   const [eventDesc, setEventDesc] = useState('')
@@ -50,6 +53,7 @@ export function CreateEventDialog({
     if (!open) return
     setKind(defaultKind)
     setTaskPath([])
+    setTaskError('')
     setQuery('')
     setEventTitle('')
     setEventDesc('')
@@ -66,11 +70,11 @@ export function CreateEventDialog({
     const [sphere, annual, monthly, week] = taskPath
     return tasks.filter(t =>
       (!sphere || t.sphereId === sphere) &&
-      (!annual || t.yearlyGoalId === annual) &&
-      (!monthly || t.monthlyGoalId === monthly) &&
+      (!annual || t.annualKey === annual) &&
+      (!monthly || t.monthlyKey === monthly) &&
       (!week || t.weekId === week) &&
       t.text.toLowerCase().includes(q)
-    ).slice(0, 40)
+    )
   }, [tasks, query, taskPath])
 
   const filteredHabits = useMemo(() => {
@@ -97,14 +101,22 @@ export function CreateEventDialog({
   }
 
   const pickTask = (t: (typeof tasks)[number]) => {
+    const latest = loadJson<Sphere[]>(KEYS.spheres, spheres)
+    const branch = resolveSchedulingWeek(latest, t, period)
+    const matches = branch && schedulingDays(branch.week, period).filter(day => day.id === t.dayTaskId)
+    if (matches?.length !== 1) {
+      setTaskError('Задача или её привязка изменилась. Выбери её заново.')
+      return
+    }
+    const day = matches[0]
     const start = startBase
     const end = makeEnd(start)
     const color = sphereColorFor(t.sphereId, sphereColors)
     onCreate({
-      id: `cal-${Date.now()}-${t.dayTaskId}`,
+      id: `cal-${crypto.randomUUID()}`,
       kind: 'task',
-      title: t.text,
-      description: t.description,
+      title: day.text,
+      description: day.description,
       color,
       status: 'not_started',
       start: toLocalIso(start),
@@ -159,7 +171,7 @@ export function CreateEventDialog({
 
   function createDay(target: WeekTarget, id: string, text: string, description: string) {
     const current = loadJson<Sphere[]>(KEYS.spheres, spheres)
-    const updated = appendDayTaskToWeek(current, target, {id, text, description, date:period.day, done:false})
+    const updated = appendDayTaskToWeek(current, target, {id, text, description, date:period.day, done:false}, period)
     if (!updated) return false
     onSpheresChange(updated)
     onCreate({
@@ -186,6 +198,7 @@ export function CreateEventDialog({
   const switchKind = (next: CalendarEventKind) => {
     setKind(next)
     setTaskPath([])
+    setTaskError('')
     setQuery('')
     setEventTitle('')
     setEventDesc('')
@@ -195,6 +208,8 @@ export function CreateEventDialog({
     <div
       className="cal-dialog"
       role="dialog"
+      data-live-view={kind === 'task' ? true : undefined}
+      data-lenis-prevent
       aria-modal
       aria-label="Создать событие"
       onKeyDown={e => {
@@ -249,7 +264,7 @@ export function CreateEventDialog({
           <input
             className="cal-dialog__search"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => { setQuery(e.target.value); setTaskError('') }}
             placeholder={
               kind === 'task'
                 ? 'Поиск дневной задачи…'
@@ -258,6 +273,8 @@ export function CreateEventDialog({
             autoFocus
           />
         )}
+
+        {kind === 'task' && taskError && <p className="cal-dialog__empty" role="alert">{taskError}</p>}
 
         {kind === 'event' ? (
           <div className="cal-dialog__body">
@@ -294,7 +311,7 @@ export function CreateEventDialog({
           </div>
         ) : (
           kind === 'task' && !searchActive ? (
-            <TaskCascade key={period.day} spheres={spheres} period={period} path={taskPath} onPathChange={setTaskPath} onPick={pickTask} onCreate={createDay}/>
+            <TaskCascade key={period.day} spheres={spheres} period={period} path={taskPath} onPathChange={path => { setTaskPath(path); setTaskError('') }} onPick={pickTask} onCreate={createDay}/>
           ) : (
             <ul className="cal-dialog__list">
               {kind === 'habit' &&

@@ -29,10 +29,10 @@ export function TaskCascade({spheres, period, path, onPathChange, onPick, onCrea
 
   const sphere = spheres.find(s => s.id === path[0])
   const available = sphere ? schedulingGoals(sphere, period) : { annual: [], monthly: [] }
-  const annuals = available.annual.map(g => ({key:g.id, label:g.text, detail:period.year}))
+  const annuals = available.annual
   const annual = annuals.find(g => g.key === path[1])
-  const monthly = available.monthly.filter(g => g.yearlyGoalId === annual?.key)
-    .map(g => ({key:g.id, label:g.text, detail:period.month, goal:g}))
+  const monthly = available.monthly.filter(item => item.annualKey === annual?.key)
+    .map(item => ({key:item.key, label:item.goal.text, detail:period.month, goal:item.goal}))
   const goal = monthly.find(g => g.key === path[2])
   const weeks = goal ? schedulingWeeks(goal.goal, period) : []
   const week = weeks.find(w => w.id === path[3])
@@ -46,7 +46,8 @@ export function TaskCascade({spheres, period, path, onPathChange, onPick, onCrea
   const last = columns.length - 1
   const trail = columns.slice(0,-1).map((items,i) => items.find(o => o.key === path[i])?.label).join(' › ')
   const target = sphere && annual && goal && week ? {
-    sphereId:sphere.id, yearlyGoalId:annual.key, monthKey:period.month, monthlyGoalId:goal.goal.id, weekId:week.id,
+    sphereId:sphere.id, yearlyGoalId:goal.goal.yearlyGoalId ?? '', annualKey:annual.key,
+    monthKey:period.month, monthlyGoalId:goal.goal.id, weekId:week.id,
   } : null
 
   function focusColumn(level: number, selected?: string) {
@@ -91,7 +92,7 @@ export function TaskCascade({spheres, period, path, onPathChange, onPick, onCrea
   }
 
   if (draft) {
-    return <form className="task-cascade__form cal-dialog__add-day-form" aria-label="Новая дневная задача"
+    return <form className="task-cascade__form cal-dialog__add-day-form" data-sync-editing="true" aria-label="Новая дневная задача"
       onSubmit={e => {
         e.preventDefault()
         if (!title.trim() || submitting.current) return
@@ -136,7 +137,7 @@ export function TaskCascade({spheres, period, path, onPathChange, onPick, onCrea
             onClick={() => {
               if (level < 4) return browse(level,item.key,true)
               const d = days.find(day => day.id === item.key)
-              if (d && target) onPick({...target, key:d.id, dayTaskId:d.id, text:d.text, description:d.description})
+              if (d && goal && target) onPick({...target, key:d.id, monthlyKey:goal.key, dayTaskId:d.id, text:d.text, description:d.description})
             }}>
             <span>{item.label}{item.detail && <small>{item.detail}</small>}</span>
             {level < 4 && <span className="task-cascade__arrow" aria-hidden>›</span>}

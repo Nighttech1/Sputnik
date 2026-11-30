@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
-import { resolveEventDescription, resolveTaskBranch, resolveTaskHover } from '../../features/temporal/calendarUtils'
+import {
+  appendDayTaskToWeek, collectDayTasks, resolveEventDescription, resolveSchedulingWeek,
+  resolveTaskBranch, resolveTaskHover, schedulingGoals, schedulingPeriod,
+} from '../../features/temporal/calendarUtils'
 import type { CalendarEvent } from '../store'
 import type { Goal, Sphere } from '../types'
 
@@ -46,4 +49,33 @@ assert.equal(resolveEventDescription({ ...moved, goalMonthKey: '2026-04' }, [sph
 const legacy = { ...event, start: '2026-03-01T16:00:00', yearlyGoalId: 'sibling' }
 assert.equal(resolveEventDescription(legacy, [sphere]), 'Sibling')
 assert.equal(resolveEventDescription({ ...legacy, yearlyGoalId: 'annual' }, [sphere]), '')
+
+// A template may reuse the same monthly, weekly and daily IDs under several parents.
+const partial: Sphere = {
+  ...sphere,
+  yearlyGoalsArray: { '2025': [{ id: 'archive', text: 'Archived', progress: 72 }] },
+  months: { '2026-01': {goals: [copyOfGoal('No parent', ''), copyOfGoal('Old parent', 'archive')]} },
+}
+const period = schedulingPeriod(new Date(2026, 0, 31))
+const options = schedulingGoals(partial, period)
+assert.deepEqual(options.annual.map(a => a.label), ['Без годовой цели'])
+assert.notEqual(options.monthly[0].key, options.monthly[1].key)
+const tasks = collectDayTasks([partial], period)
+assert.deepEqual(tasks.map(t => t.yearlyGoalId), ['', 'archive'])
+const added = {id: 'fresh', text: 'New child', done: false}
+const after = appendDayTaskToWeek([partial], tasks[1], added, period)
+assert.ok(after)
+assert.deepEqual(after[0].months['2026-01'].goals[0], partial.months['2026-01'].goals[0])
+assert.equal(after[0].months['2026-01'].goals[1].weeks[0].days.at(-1)?.id, 'fresh')
+assert.equal(after[0].yearlyGoalsArray, partial.yearlyGoalsArray)
+assert.equal(resolveEventDescription({ ...event, goalMonthKey: period.month, yearlyGoalId: '' }, [partial]), 'No parent')
+
+const repaired = { ...partial, yearlyGoalsArray: { ...partial.yearlyGoalsArray,
+  '2026': [{id: 'archive', text: 'Current goal', progress: 0}] } }
+assert.equal(resolveSchedulingWeek([repaired], tasks[1], period), undefined)
+assert.equal(appendDayTaskToWeek([repaired], tasks[1], added, period), null)
+const movedToOtherParent = structuredClone(partial)
+movedToOtherParent.months[period.month].goals[1].yearlyGoalId = 'another-archived-parent'
+assert.equal(appendDayTaskToWeek([movedToOtherParent], tasks[1], added, period), null)
+assert.equal(collectDayTasks([repaired], period).find(t => t.yearlyGoalId === 'archive')?.annualKey, 'annual:archive')
 console.log('Calendar task links passed')

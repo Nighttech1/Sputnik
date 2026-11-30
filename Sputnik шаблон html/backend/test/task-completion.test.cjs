@@ -178,3 +178,20 @@ test('legacy completed and done stay consistent when either client or a calendar
   const closed = reconcile(reopened.spheres, reopened.calendarEvents, modernClient, reopened.calendarEvents)
   assert.deepEqual([task(closed.spheres).done, task(closed.spheres).completed], [true, true])
 })
+
+test('an explicitly unlinked monthly goal keeps its own completion even with identical descendant IDs', () => {
+  const { spheres } = fixtures()
+  const goals = spheres[0].months['2026-01'].goals
+  const unlinked = structuredClone(goals[0])
+  delete unlinked.yearlyGoalId
+  goals.push(unlinked)
+  const anchored = slot('parentless', { yearlyGoalId: '' })
+  const legacy = slot('ambiguous')
+  delete legacy.yearlyGoalId
+  const before = [anchored, legacy]
+  const result = reconcile(spheres, before, spheres, [{ ...anchored, status: 'done' }, legacy])
+  const current = result.spheres[0].months['2026-01'].goals
+  assert.equal(current.at(-1).weeks[0].days[0].done, true)
+  assert.equal(current[0].weeks[0].days[0].done, false)
+  assert.equal(result.calendarEvents[1].status, 'not_started')
+})
