@@ -25,35 +25,65 @@ PY
 delta="/tmp/sputnik-api-$release.diff"
 full_delta="/tmp/sputnik-api-full-$release.diff"
 backup="/var/backups/sputnik/api-$release.js"
-tmp=$(mktemp "$(dirname "$server")/.sputnik-sync-XXXXXX.js")
-trap 'rm -f -- "$tmp" "$delta" "$full_delta" "/tmp/publish-api-$release.sh" "/tmp/task-completion-$release.mjs" "/tmp/objective-titles-$release.mjs"' EXIT
+dir=$(dirname "$server")
+stage=$(mktemp -d "$dir/.sputnik-sync-XXXXXX")
+trap 'rm -rf -- "$stage"; rm -f -- "$delta" "$full_delta" "/tmp/publish-api-$release.sh" "/tmp/task-completion-$release.mjs" "/tmp/objective-titles-$release.mjs"' EXIT
+
+# Preflight every change before touching the running installation.
+changed=()
 for module in objective-titles task-completion; do
-  helper="$(dirname "$server")/$module-v1.mjs"
+  name="$module-v1.mjs"
   source="/tmp/$module-$release.mjs"
   node --check "$source"
-  if [ -e "$helper" ]; then
-    cmp -- "$source" "$helper"
-  else
-    install -m 644 "$source" "$helper"
+  if [ -e "$dir/$name" ]; then
+    if cmp -s -- "$source" "$dir/$name"; then continue; fi
+    # Only replace the published C-183 helper. Preserve unknown local modifications.
+    if [[ "$module" != task-completion ]] ||
+       [[ $(sha256sum < "$dir/$name" | cut -d' ' -f1) != 4aea7b3a4bf9f4940f15775c4676830c9d97c81077db1c5eb62e25a15e824d6c ]]; then
+      echo "Unexpected installed version of $name" >&2
+      exit 1
+    fi
+    cp -p -- "$dir/$name" "$stage/old-$name"
   fi
+  install -m 644 "$source" "$stage/$name"
+  changed+=("$name")
 done
-if patch --silent --dry-run --force --reverse --fuzz=0 "$server" "$delta"; then exit 0; fi
-# The complete patch also installs revision notifications on older servers.
-if patch --silent --dry-run --batch --forward --fuzz=0 "$server" "$full_delta"; then
-  delta_to_apply=$full_delta
-else
-  delta_to_apply=$delta
+
+if ! patch --silent --dry-run --force --reverse --fuzz=0 "$server" "$delta"; then
+  if patch --silent --dry-run --batch --forward --fuzz=0 "$server" "$full_delta"; then
+    delta_to_apply=$full_delta
+  else
+    delta_to_apply=$delta
+  fi
+  name=$(basename "$server")
+  patch --reject-file=- --silent --batch --forward --fuzz=0 -o "$stage/$name" "$server" "$delta_to_apply"
+  node --check "$stage/$name"
+  install -m 600 "$server" "$backup"
+  cp -p -- "$server" "$stage/old-$name"
+  chmod --reference="$server" "$stage/$name"
+  chown --reference="$server" "$stage/$name"
+  changed+=("$name")
 fi
-patch --reject-file=- --silent --batch --forward --fuzz=0 -o "$tmp" "$server" "$delta_to_apply"
-node --check "$tmp"
-install -m 600 "$server" "$backup"
-chmod --reference="$server" "$tmp"
-chown --reference="$server" "$tmp"
-mv -f "$tmp" "$server"
+
+if (( ${#changed[@]} == 0 )); then exit 0; fi
+applied=()
+rollback() {
+  for name in "${applied[@]}"; do
+    if [ -e "$stage/old-$name" ]; then
+      mv -f -- "$stage/old-$name" "$dir/$name"
+    else
+      rm -f -- "$dir/$name"
+    fi
+  done
+  systemctl restart "$unit"
+}
+for name in "${changed[@]}"; do
+  if ! mv -f -- "$stage/$name" "$dir/$name"; then rollback; exit 1; fi
+  applied+=("$name")
+done
 if systemctl restart "$unit" && curl -fsS --retry 15 --retry-all-errors --retry-delay 1 --max-time 8 'https://sputnik.nighttech.ru/api/sync' -o /dev/null; then
   echo "API_RELEASE=$release"
 else
-  cp "$backup" "$server"
-  systemctl restart "$unit"
+  rollback
   exit 1
 fi
