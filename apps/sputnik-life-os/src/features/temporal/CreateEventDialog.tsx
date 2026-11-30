@@ -14,10 +14,14 @@ import {
   collectDayTasks,
   sphereColorFor,
   toLocalIso,
+  schedulingGoals,
   schedulingPeriod,
   resolveSchedulingWeek,
   schedulingDays,
 } from './calendarUtils'
+
+const monthLabel = new Intl.DateTimeFormat('ru-RU', { month: 'long', year: 'numeric' })
+const slotLabel = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })
 
 type Props = {
   open: boolean
@@ -44,6 +48,7 @@ export function CreateEventDialog({
 }: Props) {
   const [kind, setKind] = useState<CalendarEventKind>(defaultKind)
   const [query, setQuery] = useState('')
+  const [sourceMonth, setSourceMonth] = useState('')
   const [taskError, setTaskError] = useState('')
   const [taskPath, setTaskPath] = useState<string[]>([])
   const [eventTitle, setEventTitle] = useState('')
@@ -52,6 +57,7 @@ export function CreateEventDialog({
   useEffect(() => {
     if (!open) return
     setKind(defaultKind)
+    setSourceMonth('')
     setTaskPath([])
     setTaskError('')
     setQuery('')
@@ -59,7 +65,24 @@ export function CreateEventDialog({
     setEventDesc('')
   }, [open, defaultKind])
 
-  const period = useMemo(() => schedulingPeriod(slotStart ?? new Date()), [slotStart])
+  const period = useMemo(() => schedulingPeriod(slotStart ?? new Date(), sourceMonth), [slotStart, sourceMonth])
+  const [sphereId, annualKey] = taskPath
+  const monthChoices = useMemo(() => {
+    const scope = sphereId ? spheres.filter(s => s.id === sphereId) : spheres
+    const counts = new Map<string, number>()
+    for (const sphere of scope) {
+      for (const month of Object.keys(sphere.months ?? {})) {
+        if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) continue
+        const options = schedulingGoals(sphere, {...period, month, year:month.slice(0, 4)})
+        const count = options.monthly.filter(item => !annualKey || item.annualKey === annualKey).length
+        if (count) counts.set(month, (counts.get(month) ?? 0) + count)
+      }
+    }
+    for (const month of [period.month, period.day.slice(0, 7)]) {
+      if (!counts.has(month)) counts.set(month, 0)
+    }
+    return Array.from(counts).sort(([a], [b]) => a.localeCompare(b))
+  }, [spheres, sphereId, annualKey, period])
   const tasks = useMemo(() => collectDayTasks(spheres, period), [spheres, period])
 
   const searchActive = query.trim().length > 0
@@ -197,6 +220,7 @@ export function CreateEventDialog({
 
   const switchKind = (next: CalendarEventKind) => {
     setKind(next)
+    setSourceMonth('')
     setTaskPath([])
     setTaskError('')
     setQuery('')
@@ -216,7 +240,7 @@ export function CreateEventDialog({
         if (e.key === 'Escape') { e.stopPropagation(); onClose() }
         if (e.key !== 'Tab') return
         const focusable = Array.from(e.currentTarget.querySelectorAll<HTMLElement>(
-          'button:not(:disabled), input:not(:disabled), textarea:not(:disabled)',
+          'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled)',
         )).filter(el => el.getClientRects().length)
         const edge = e.shiftKey ? focusable[0] : focusable.at(-1)
         if (edge && document.activeElement === edge) {
@@ -259,6 +283,22 @@ export function CreateEventDialog({
             Мероприятие
           </button>
         </div>
+
+        {kind === 'task' && <div className="cal-dialog__period">
+          <label>Месяц плана
+            <select value={period.month} onChange={e => {
+              const month = e.target.value
+              setSourceMonth(month)
+              setTaskPath(path => path.slice(0, month.slice(0, 4) === period.year ? 2 : 1))
+              setTaskError('')
+            }}>
+              {monthChoices.map(([month, count]) => <option key={month} value={month}>
+                {monthLabel.format(new Date(month + '-01T12:00:00'))} · {count}
+              </option>)}
+            </select>
+          </label>
+          <span>В расписание на {slotLabel.format(startBase)}</span>
+        </div>}
 
         {kind !== 'event' && (
           <input
@@ -311,7 +351,7 @@ export function CreateEventDialog({
           </div>
         ) : (
           kind === 'task' && !searchActive ? (
-            <TaskCascade key={period.day} spheres={spheres} period={period} path={taskPath} onPathChange={path => { setTaskPath(path); setTaskError('') }} onPick={pickTask} onCreate={createDay}/>
+            <TaskCascade key={period.day + '/' + period.month} spheres={spheres} period={period} path={taskPath} onPathChange={path => { setTaskPath(path); setTaskError('') }} onPick={pickTask} onCreate={createDay}/>
           ) : (
             <ul className="cal-dialog__list">
               {kind === 'habit' &&

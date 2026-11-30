@@ -1,3 +1,22 @@
+.cal-dialog__period {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  padding: 0 16px 8px;
+  color: var(--cal-muted);
+  font-size: 12px;
+}
+.cal-dialog__period label { display: flex; align-items: center; gap: 8px; }
+.cal-dialog__period select {
+  background: var(--cal-panel, #101b22);
+  color: var(--cal-text);
+  border: 1px solid var(--cal-line);
+  border-radius: 6px;
+  padding: 4px 6px;
+  font: inherit;
+}
+.cal-dialog__win:has(.task-cascade__form) .cal-dialog__period label { display: none; }
 .task-cascade {
   flex: 1;
   min-height: 0;

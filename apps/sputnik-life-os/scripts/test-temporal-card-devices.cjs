@@ -52,7 +52,13 @@ function fixture() {
     '2026-11': {goals: [monthGoal('empty', '', 'Мои заметки', 'Собрать заметки'),
       monthGoal('missing', undefined, 'Мои встречи', 'Назначить встречу')]},
   } }
-  return { spheres: [sphere, home, research, independent], habits: [{ id: 'walk', name: 'Прогулка' }], dreams: [], milestones: {}, syncRevision: 1, calendar_events: [
+  const club = {id:'club', name:'Учебный клуб', yearlyGoalsArray:{2026:[{id:'growth', text:'Развитие клуба'}]},
+    months:{'2026-11':{goals:Array.from({length:4}, (_, i) =>
+      monthGoal('club-' + i, 'growth', 'Направление ' + i, 'Подготовить доклад ' + i))},
+      '2026-12':{goals:[monthGoal('club-3', 'growth', 'Декабрьская цель', 'Подвести итоги')]}}}
+  club.months['2026-11'].goals[3].weeks[0].label = '2026-11-23 — рабочая неделя'
+  club.months['2026-11'].goals[3].weeks[0].days[0].date = '2026-11-25'
+  return { spheres: [sphere, home, research, independent, club], habits: [{ id: 'walk', name: 'Прогулка' }], dreams: [], milestones: {}, syncRevision: 1, calendar_events: [
     entry('morning', 'План дня', 23, '06:15', 45),
     entry('reading', 'Чтение', 24, '06:45', 45, { kind: 'habit', habitId: 'read' }),
     entry('notes', 'Заметки', 25, '06:00', 30, { ...task }),
@@ -148,7 +154,46 @@ async function verifyCascade(page, phone) {
   await page.getByRole('button', { name: 'Следующая неделя' }).click()
   await page.getByRole('button', { name: 'Создать', exact: true }).click()
   await expectSearch('Обзор декабря')
-  await page.keyboard.press('Escape')
+  await choose(option('sphere', 'Учебный клуб'))
+  await choose(option('yearly', 'Развитие клуба'))
+  const plan = page.getByRole('combobox', {name:'Месяц плана'})
+  assert.equal(await plan.inputValue(), '2026-12')
+  assert.equal(await level('monthly').getByRole('button').count(), 1)
+  await plan.selectOption('2026-11')
+  assert.equal(await level('monthly').getByRole('button').count(), 4)
+  await choose(option('monthly', 'Направление 3'))
+  await choose(option('week', '2026-11-23'))
+  await option('day', 'Подготовить доклад 3').click()
+  await card(page, 'Подготовить доклад 3').waitFor()
+  await page.waitForFunction(() => !localStorage.getItem('sputnik.syncDirty'))
+  const scheduled = await page.evaluate(() => {
+    const event = JSON.parse(localStorage.getItem('sputnik.calendarEvents')).find(e => e.title === 'Подготовить доклад 3')
+    const club = JSON.parse(localStorage.getItem('sputnik.spheres')).find(s => s.id === 'club')
+    const day = club.months[event.goalMonthKey].goals.find(g => g.id === event.monthlyGoalId).weeks[0].days[0]
+    return [event.start.slice(0,10), event.goalMonthKey, event.yearlyGoalId, event.dayTaskId, day.date]
+  })
+  assert.deepEqual(scheduled, ['2026-12-02', '2026-11', 'growth', 'd-club-3', '2026-11-25'])
+  await page.getByRole('button', {name:'Создать', exact:true}).click()
+  assert.equal(await plan.inputValue(), '2026-12')
+  await choose(option('sphere', 'Учебный клуб'))
+  await choose(option('yearly', 'Развитие клуба'))
+  await plan.selectOption('2026-11')
+  await choose(option('monthly', 'Направление 3'))
+  await choose(option('week', '2026-11-23'))
+  await level('day').getByRole('button', {name:'Создать новую'}).click()
+  const crossMonthForm = page.getByRole('form', {name:'Новая дневная задача'})
+  await crossMonthForm.getByLabel('Название').fill('Открыть регистрацию')
+  await crossMonthForm.getByRole('button', {name:'Создать', exact:true}).click()
+  await card(page, 'Открыть регистрацию').waitFor()
+  await page.waitForFunction(() => !localStorage.getItem('sputnik.syncDirty'))
+  const created = await page.evaluate(() => {
+    const event = JSON.parse(localStorage.getItem('sputnik.calendarEvents')).find(e => e.title === 'Открыть регистрацию')
+    const club = JSON.parse(localStorage.getItem('sputnik.spheres')).find(s => s.id === 'club')
+    const days = month => club.months[month].goals.find(g => g.id === 'club-3').weeks[0].days
+    return [event.start.slice(0,10), event.goalMonthKey, days('2026-11').find(d => d.id === event.dayTaskId)?.date,
+      days('2026-12').some(d => d.id === event.dayTaskId)]
+  })
+  assert.deepEqual(created, ['2026-12-02', '2026-11', '2026-12-02', false])
   console.log('PASS ' + (phone ? 'touch' : 'hover') + ' cascade, dated/undated tasks, parent-scoped search, linked creation after reload, next month')
 }
 

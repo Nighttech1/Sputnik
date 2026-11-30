@@ -310,12 +310,13 @@ export type DayTaskOption = WeekTarget & {
   description?: string
 }
 
-export function schedulingPeriod(date: Date) {
+export function schedulingPeriod(date: Date, sourceMonth?: string) {
   const day = toLocalIso(date).slice(0, 10)
+  const month = sourceMonth || day.slice(0, 7)
   return {
     day,
-    month: day.slice(0, 7),
-    year: day.slice(0, 4),
+    month,
+    year: month.slice(0, 4),
     monday: toLocalIso(startOfWeek(date)).slice(0, 10),
   }
 }
@@ -346,7 +347,9 @@ function validIsoDay(value: string) {
 }
 
 export function schedulingWeeks(goal: Goal, period: SchedulingPeriod) {
-  return (goal.weeks ?? []).filter(week => {
+  const weeks = goal.weeks ?? []
+  if (period.month !== period.day.slice(0, 7)) return weeks
+  return weeks.filter(week => {
     // Director plans prefix a week label with its Monday. Other labels are free text.
     const prefix = /^(\d{4}-\d{2}-\d{2})(?=$|[\s:–—-])/.exec(week.label)?.[1]
     return !prefix || prefix === period.monday || validIsoDay(prefix)?.getUTCDay() !== 1
@@ -356,6 +359,7 @@ export function schedulingWeeks(goal: Goal, period: SchedulingPeriod) {
 export function schedulingDays(week: WeekBlock, period: SchedulingPeriod) {
   return (week.days ?? []).filter(day => {
     if (!day.text?.trim()) return false
+    if (period.month !== period.day.slice(0, 7)) return true
     const assigned = typeof day.date === 'string' && /^(\d{4}-\d{2}-\d{2})(?=$|[T ])/.exec(day.date)?.[1]
     return !assigned || assigned === period.day || !validIsoDay(assigned)
   })
