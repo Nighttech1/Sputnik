@@ -293,4 +293,21 @@ assert.deepEqual(nextMonth(2026, 12), { year: 2027, month: 1 })
   assert.equal(next.months[monthKey(2026, 4)]!.goals[0].id, 'g1')
 }
 
+// Moving the second branch must not pick the first monthly record with the same ID.
+{
+  const s = sample()
+  const dec = s.months['2026-12'].goals[0]
+  const other = {...dec, text:'Other', yearlyGoalId:'other'}
+  s.months['2026-12'].goals.unshift(other)
+  s.yearlyGoalsArray['2027'] = [
+    {id:'unrelated', text:'Other', progress:0},
+    {id:'new-link', text:'Launch', progress:0},
+  ]
+  const result = copyGoalAndShiftSubsequent(s, 2026, 12, dec.id, dec.yearlyGoalId)
+  assert.ok(result)
+  assert.equal(result.destYearlyId, 'new-link')
+  assert.equal(result.sphere.months['2027-01'].goals[0].text, 'Dec goal')
+  assert.deepEqual(result.sphere.months['2026-12'].goals, [other, dec])
+}
+
 console.log('month-shift guards: ALL_GREEN')

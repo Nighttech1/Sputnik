@@ -129,10 +129,11 @@ export function copyGoalAndShiftSubsequent(
   year: number,
   month: number,
   goalId: string,
-): { sphere: Sphere; destYear: number; destMonth: number } | null {
+  parentId?: string,
+): { sphere: Sphere; destYear: number; destMonth: number; destYearlyId: string } | null {
   const fromKey = monthKey(year, month)
   const fromGoals = sphere.months[fromKey]?.goals ?? []
-  const idx = fromGoals.findIndex((g) => g.id === goalId)
+  const idx = fromGoals.findIndex((g) => g.id === goalId && (parentId === undefined || (g.yearlyGoalId ?? '') === parentId))
   if (idx < 0) return null
   const source = fromGoals[idx]
   const yearlyId = source.yearlyGoalId
@@ -163,14 +164,14 @@ export function copyGoalAndShiftSubsequent(
   for (const slot of movers) {
     const srcKey = monthKey(slot.year, slot.month)
     const srcGoals = [...(next.months[srcKey]?.goals ?? [])]
-    const removeIdx = srcGoals.findIndex((g) => g.id === slot.goal.id)
+    const removeIdx = srcGoals.indexOf(slot.goal)
     if (removeIdx < 0) continue
     const [raw] = srcGoals.splice(removeIdx, 1)
     next = {
       ...next,
       months: {
         ...next.months,
-        [srcKey]: { goals: srcGoals },
+        [srcKey]: { ...next.months[srcKey], goals: srcGoals },
       },
     }
     const dest = nextMonth(slot.year, slot.month)
@@ -184,7 +185,7 @@ export function copyGoalAndShiftSubsequent(
       ...next,
       months: {
         ...next.months,
-        [toKey]: { goals: [moved, ...existing] },
+        [toKey]: { ...next.months[toKey], goals: [moved, ...existing] },
       },
     }
   }
@@ -199,11 +200,11 @@ export function copyGoalAndShiftSubsequent(
     ...next,
     months: {
       ...next.months,
-      [toKey]: { goals: [clone, ...existing] },
+      [toKey]: { ...next.months[toKey], goals: [clone, ...existing] },
     },
   }
 
-  return { sphere: next, destYear: dest.year, destMonth: dest.month }
+  return { sphere: next, destYear: dest.year, destMonth: dest.month, destYearlyId: linked.yearlyId }
 }
 
 function belongsToYearlyShift(g: Goal, yearlyGoalId?: string): boolean {
@@ -230,7 +231,7 @@ export function shiftAllGoalsInYear(sphere: Sphere, year: number, yearlyGoalId?:
       ...next,
       months: {
         ...next.months,
-        [key]: { goals: keep },
+        [key]: { ...next.months[key], goals: keep },
       },
     }
     if (shift.length) snapshots.push({ month: m, goals: shift })
@@ -251,7 +252,7 @@ export function shiftAllGoalsInYear(sphere: Sphere, year: number, yearlyGoalId?:
         ...next,
         months: {
           ...next.months,
-          [toKey]: { goals: [...existing, moved] },
+          [toKey]: { ...next.months[toKey], goals: [...existing, moved] },
         },
       }
     }

@@ -292,7 +292,7 @@ export function SphereBoard({ open, onClose, initial = DEMO_SPHERE, onSphereChan
     setYearlyId(yearlyList[next].id)
   }
 
-  const shiftMonth = (dir: -1 | 1) => {
+  const shiftMonth = (dir: -1 | 1, plans = sphere) => {
     let m = month + dir
     let y = year
     if (m < 1) {
@@ -303,23 +303,31 @@ export function SphereBoard({ open, onClose, initial = DEMO_SPHERE, onSphereChan
       m = 1
       y += 1
     }
+    if (y !== year && yearly) {
+      const target = plans.yearlyGoalsArray[String(y)] ?? []
+      const match = target.find(goal => goal.text.trim() === yearly.text.trim())
+      setYearlyId(match?.id ?? target[0]?.id ?? null)
+    }
     setMonth(m)
     setYear(y)
   }
 
-  const moveGoalNext = (goalId: string) => {
-    const result = copyGoalAndShiftSubsequent(sphere, year, month, goalId)
+  const moveGoalNext = (goal: Goal) => {
+    const result = copyGoalAndShiftSubsequent(sphere, year, month, goal.id, goal.yearlyGoalId ?? '')
     if (!result) return
     commitSphere(result.sphere, [year, result.destYear])
     setYear(result.destYear)
     setMonth(result.destMonth)
+    setYearlyId(result.destYearlyId || yearlyId)
+    panRef.current?.panTo(0, true)
   }
 
   const doShiftAllMonths = () => {
     const next = shiftAllGoalsInYear(sphere, year, yearlyId ?? undefined)
     commitSphere(next, [year, year + 1])
     setConfirmShiftAll(false)
-    shiftMonth(1)
+    shiftMonth(1, next)
+    panRef.current?.panTo(0, true)
   }
 
   const logsGoal = goals.find((g) => g.id === logsGoalId)
@@ -428,7 +436,7 @@ export function SphereBoard({ open, onClose, initial = DEMO_SPHERE, onSphereChan
                           setConfirmWeekDel({ goalId: g.id, weekId })
                         }
                         onLogs={() => setLogsGoalId(g.id)}
-                        onMoveNext={() => moveGoalNext(g.id)}
+                        onMoveNext={() => moveGoalNext(g)}
                       />
                     ))
                   )}

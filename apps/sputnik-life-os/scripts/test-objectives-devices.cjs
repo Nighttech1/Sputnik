@@ -157,6 +157,69 @@ async function verifyOpenPicker({phone, pc}) {
   console.log('PASS goals created in mobile Objectives appear in the already-open desktop calendar picker via SQLite')
 }
 
+async function verifyDecemberShift({phone, pc}) {
+  const nextYear = String(Number(year) + 1)
+  const december = year + '-12', january = nextYear + '-01'
+  const title = 'Декабрьская задача'
+  const annual = 'План проекта'
+  const source = {id:'monthly', yearlyGoalId:'old', text:title, progress:0, weeks:[
+    {id:'weekly', label:'Этап', progress:0, days:[{id:'daily', text:'Проверить результат', done:false}]},
+  ]}
+  const base = await read()
+  for (const bulk of [false,true]) {
+    const targetAnnuals = [{id:'unrelated', text:'Другое направление', progress:0}]
+    if (bulk) targetAnnuals.push({id:'project-next', text:annual, progress:0})
+    base.spheres.push({id:'shift-' + bulk, name:bulk ? 'Групповой сдвиг' : 'Перенос карточки',
+      yearlyGoalsArray:{[year]:[{id:'old', text:annual, progress:0}], [nextYear]:targetAnnuals},
+      months:{[december]:{goals:[source]}, [january]:{goals:[{...source, id:'unrelated-month',
+        yearlyGoalId:'unrelated', text:'Отдельная задача', weeks:[]}]}}})
+  }
+  const put = await fetch(api,{method:'PUT',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({spheres:base.spheres,baseRevision:base.syncRevision})})
+  assert.equal(put.status,200)
+
+  for (const bulk of [false,true]) {
+    const edit = bulk ? pc.page : phone.page, other = bulk ? phone.page : pc.page
+    const name = bulk ? 'Групповой сдвиг' : 'Перенос карточки'
+    const open = async page => {
+      await page.goto(web)
+      await page.getByRole('button', {name:new RegExp(name)}).click()
+    }
+    const waitForJanuary = page => page.waitForFunction(({annual,title,nextYear}) =>
+      document.querySelector('.hud-switch[title="Month"] .hud-switch__value')?.textContent === 'JANUARY ' + nextYear &&
+      document.querySelector('[aria-label="Название годовой цели"]')?.value === annual &&
+      document.querySelector('[aria-label="Monthly goal title"]')?.value === title,
+      {annual,title,nextYear}, {timeout:12000})
+    await open(edit)
+    if (bulk) {
+      await edit.getByRole('button', {name:'Сдвинуть все месячные цели на следующий месяц'}).click()
+      await edit.getByRole('button', {name:'Сдвинуть →', exact:true}).click()
+    } else {
+      await edit.getByRole('button', {name:'Сдвинуть вправо на месяц'}).tap()
+    }
+    await waitForJanuary(edit)
+    await edit.waitForFunction(() => !localStorage.getItem('sputnik.syncDirty'))
+    const saved = (await read()).spheres.find(s => s.id === 'shift-' + bulk)
+    const parents = saved.yearlyGoalsArray[nextYear].filter(y => y.text === annual)
+    assert.equal(parents.length,1)
+    const rows = saved.months[january].goals.filter(g => g.yearlyGoalId === parents[0].id)
+    assert.equal(rows.length,1)
+    assert.equal(rows[0].weeks[0].days[0].text,'Проверить результат')
+    assert.equal(saved.months[december].goals.length,bulk ? 0 : 1)
+    assert.equal(rows[0].id === source.id,bulk)
+    assert(saved.months[january].goals.some(g => g.id === 'unrelated-month' && g.yearlyGoalId === 'unrelated'))
+    await open(other)
+    // If bulk removed the last December record, select December before going to January.
+    const monthValue = other.locator('.hud-switch[title="Month"] .hud-switch__value')
+    for (let i=0; i<12 && !(await monthValue.textContent()).startsWith('DECEMBER'); i++) {
+      await other.getByRole('button',{name:'Month next',exact:true}).click()
+    }
+    await other.getByRole('button',{name:'Month next',exact:true}).click()
+    await waitForJanuary(other)
+  }
+  console.log('PASS December → January: single and bulk buttons select the destination annual, descendants persist on another device')
+}
+
 async function run() {
   assert.equal((await read()).syncRevision,0,'must use an empty isolated database')
   const res=await fetch(api,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({spheres:[sphere],settings:{planning:{'sputnik.tactical.work':legacyText}},habits:[{id:'untouched',name:'Привычка'}],calendar_events:[],baseRevision:0})})
@@ -310,6 +373,7 @@ async function run() {
     await verifyTemporal({phone,pc,read,web,getDays})
     await verifyLinkedCompletion({phone,pc})
     await verifyOpenPicker({phone,pc})
+    await verifyDecemberShift({phone,pc})
     stopping=true
     console.log('PASS newest rename on both devices, reversed offline delivery, offline restart, API rename, single stored title')
   } finally { stopping=true; await browser.close() }
